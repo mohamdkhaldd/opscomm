@@ -15,7 +15,7 @@ export default {
       + C.panel('All stages', C.table({
         columns: [
           { key: 'stage_no', label: '#', num: true },
-          { key: 'code', label: 'Code' },
+          { key: 'code', label: 'Code', hideMobile: true },
           { key: 'name_en', label: 'System', html: (r) => C.esc(r.name_en || r.name_ar) },
           { key: 'status', label: 'Status', html: (r) => C.status(...C.MODULE_STATUS[r.status]) },
           { key: 'built_at', label: 'Live since', hideMobile: true, html: (r) => (r.built_at ? C.esc(C.date(r.built_at, false)) : '—') },
