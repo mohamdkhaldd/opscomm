@@ -134,5 +134,5 @@ export const MODULE_STATUS = {
   not_built: ['Not built', 'info'], building: ['Building', 'wait'], live: ['Live', 'ok'], off: ['Off', 'bad'],
 };
 
-/** OpsComm logo mark (two linked rounded squares) */
-export const logo = () => `<svg class="mark" viewBox="0 0 26 26" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent-2)"/><stop offset="1" stop-color="var(--accent-3)"/></linearGradient></defs><rect x="1" y="1" width="15" height="15" rx="4.5" fill="url(#lg)"/><rect x="10" y="10" width="15" height="15" rx="4.5" fill="none" stroke="url(#lg)" stroke-width="2.2"/></svg>`;
+/** OpsComm logo mark: a hub with four uneven channels, curved arms turning one way (pinwheel + constellation) */
+export const logo = () => `<svg class="mark" viewBox="-40 -40 80 80" aria-hidden="true"><path d="M-30 -22 L24 -31 L33 18 L-17 31 Z" fill="none" stroke="var(--accent-3)" stroke-width="2.4" opacity=".5" stroke-linejoin="round"/><path d="M0 0 Q-7.3 -21.5 -30 -22 M0 0 Q22.9 -7.1 24 -31 M0 0 Q10.2 20.6 33 18 M0 0 Q-19.4 9.6 -17 31" fill="none" stroke="var(--accent-2)" stroke-width="5" stroke-linecap="round"/><circle r="11" fill="var(--accent-3)"/><circle cx="-30" cy="-22" r="6.5" fill="var(--accent-2)"/><circle cx="24" cy="-31" r="9" fill="var(--accent-2)"/><circle cx="33" cy="18" r="6" fill="var(--accent-2)"/><circle cx="-17" cy="31" r="7.5" fill="var(--accent-2)"/></svg>`;
