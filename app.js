@@ -36,36 +36,21 @@ const ctx = { sb, C, user: null, isAdmin: false, modules: {}, settings: {}, PAGE
 
 // theme (light / dark), remembered per browser
 const theme = {
-  get() { try { return localStorage.getItem('opscomm-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); } catch { return 'light'; } },
+  get() { try { return localStorage.getItem('opscomm-theme') || 'dark'; } catch { return 'dark'; } },
   set(t) { document.documentElement.dataset.theme = t; try { localStorage.setItem('opscomm-theme', t); } catch { /* private mode */ } },
 };
 theme.set(theme.get());
-// color (navy / green / burgundy), remembered per browser. DEFAULT_ACCENT is the brand choice.
-const DEFAULT_ACCENT = 'navy';
-const ACCENTS = { navy: ['#1B3A7A', 'كحلي'], green: ['#1F6B4A', 'أخضر'], burgundy: ['#7A1F2B', 'برجاندي'] };
-const accent = {
-  get() { try { const a = localStorage.getItem('opscomm-accent'); return ACCENTS[a] ? a : DEFAULT_ACCENT; } catch { return DEFAULT_ACCENT; } },
-  set(a) { document.documentElement.dataset.accent = a; try { localStorage.setItem('opscomm-accent', a); } catch { /* private mode */ } },
-};
-accent.set(accent.get());
 initWaves();
-const swatches = () => `<div class="swatches" role="group" aria-label="اللون">${Object.entries(ACCENTS).map(([k, [c, n]]) =>
-  `<button type="button" data-accent-pick="${k}" title="${n}" aria-label="${n}" style="background:${c}" class="${accent.get() === k ? 'on' : ''}"></button>`).join('')}</div>`;
-document.addEventListener('click', (e) => {
-  const k = e.target.closest('[data-accent-pick]')?.dataset.accentPick; if (!k) return;
-  accent.set(k); document.querySelectorAll('[data-accent-pick]').forEach((b) => b.classList.toggle('on', b.dataset.accentPick === k));
-});
-
 function loginView(msg = '') {
   document.title = 'OpsComm - تسجيل الدخول';
   root.innerHTML = `<div class="login"><form id="lf" autocomplete="on">
-    <div class="brand">Ops<b>Comm</b></div>
+    <div class="brand">OpsComm</div>
     <div class="field"><label for="em">الإيميل</label><input class="input" id="em" type="email" dir="ltr" required autocomplete="username"></div>
     <div class="field"><label for="pw">الباسورد</label><input class="input" id="pw" type="password" dir="ltr" required autocomplete="current-password"></div>
     <button class="btn primary" style="width:100%">دخول</button>
     <div class="msg tone-bad" id="lm" style="margin-top:10px">${C.esc(msg)}</div>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px">
-      <button type="button" class="btn" id="fp" style="border:0;background:none;padding:0;color:var(--muted)">نسيت الباسورد</button>${swatches()}</div>
+      <button type="button" class="btn" id="fp" style="border:0;background:none;padding:0;color:var(--muted)">نسيت الباسورد</button></div>
   </form></div>`;
   document.getElementById('fp').onclick = async () => {
     const email = document.getElementById('em').value.trim(), lm = document.getElementById('lm');
@@ -85,7 +70,7 @@ function loginView(msg = '') {
 function setPasswordView() {
   document.title = 'OpsComm - اعمل باسورد';
   root.innerHTML = `<div class="login"><form id="pf">
-    <div class="brand">Ops<b>Comm</b></div>
+    <div class="brand">OpsComm</div>
     <p class="sub" style="margin-top:0">اكتب الباسورد اللي هتدخل بيه بعد كده (٨ حروف على الأقل).</p>
     <div class="field"><label for="np">الباسورد الجديد</label><input class="input" id="np" type="password" dir="ltr" minlength="8" required autocomplete="new-password"></div>
     <button class="btn primary" style="width:100%">احفظ وادخل</button>
@@ -117,15 +102,14 @@ function shell() {
   const group = (g) => PAGES.filter((p) => (p.group || 'main') === g).map(navItem).join('');
   root.innerHTML = `<div class="app" id="app">
     <aside class="side" id="side">
-      <div class="brand">Ops<b>Comm</b></div>
+      <div class="brand">OpsComm</div>
       <nav class="nav" id="nav">${group('main')}<div class="nav-sep"></div>${group('later')}<div class="nav-sep"></div>${group('platform')}</nav>
       <div class="side-foot"><span dir="ltr">${C.esc(ctx.user.email)}</span>
-        ${swatches()}
         <button id="tt">${theme.get() === 'dark' ? 'الوضع الفاتح' : 'الوضع الليلي'}</button>
         <button id="lo">خروج</button></div>
     </aside>
     <div style="min-width:0">
-      <div class="topbar"><div class="brand">Ops<b>Comm</b></div><button class="btn" id="menu" aria-label="القايمة">القايمة</button></div>
+      <div class="topbar"><div class="brand">OpsComm</div><button class="btn" id="menu" aria-label="القايمة">القايمة</button></div>
       <main id="main"></main>
     </div></div>`;
   const app = document.getElementById('app');

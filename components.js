@@ -16,9 +16,49 @@ export const date = (d, withTime = true) => {
 export const pageHead = (title, sub = '', actions = '') =>
   `<div class="page-head"><div><h1>${esc(title)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</div><div>${actions}</div></div>`;
 
-/** number strip: kpis([{label, value, note, tone:'ok'|'bad'|'wait'|'info'}]) */
+/**
+ * number cards: kpis([{label, value, unit, badge, tone:'ok'|'bad'|'wait'|'info', note, spark:[..numbers], hero}])
+ * badge = small colored pill (e.g. '+12%'); note = grey text after it; spark = tiny line chart; hero = glowing number
+ */
 export const kpis = (items) =>
-  `<section class="kpis">${items.map((k) => `<div class="kpi"><div class="l">${esc(k.label)}</div><div class="v">${esc(k.value)}</div><div class="d ${k.tone ? 'tone-' + k.tone : ''}" dir="auto">${esc(k.note ?? '')}</div></div>`).join('')}</section>`;
+  `<section class="kpis">${items.map((k) => `<div class="kpi${k.hero ? ' hero' : ''}"><div class="l">${esc(k.label)}</div>
+    <div class="v"><bdi>${esc(k.value)}</bdi>${k.unit ? ` <small>${esc(k.unit)}</small>` : ''}</div>
+    <div class="d">${k.badge ? `<span class="badge ${k.tone || 'info'}" dir="ltr">${esc(k.badge)}</span>` : ''}<span class="${!k.badge && k.tone ? 'tone-' + k.tone : ''}">${esc(k.note ?? '')}</span></div>
+    ${k.spark ? `<div class="spark">${sparkline(k.spark)}</div>` : ''}</div>`).join('')}</section>`;
+
+/** tiny line chart for cards: sparkline([3,5,4,8]) */
+export const sparkline = (vals, color = 'var(--accent-2)') => {
+  if (!vals || vals.length < 2) return '';
+  const w = 200, h = 34, mn = Math.min(...vals), mx = Math.max(...vals), sp = mx - mn || 1;
+  const pts = vals.map((v, i) => [(i / (vals.length - 1)) * w, h - 3 - ((v - mn) / sp) * (h - 8)]);
+  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join('');
+  const id = 'g' + Math.random().toString(36).slice(2, 8);
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" direction="ltr"><defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".35"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
+    <path d="${d}L${w},${h}L0,${h}Z" fill="url(#${id})"/><path d="${d}" fill="none" stroke="${color}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
+    <circle cx="${pts.at(-1)[0]}" cy="${pts.at(-1)[1]}" r="2.6" fill="${color}"/></svg>`;
+};
+
+/** smooth area chart: areaChart([..values], [..labels]) */
+export const areaChart = (values, labels = []) => {
+  if (!values.length) return `<div class="empty">مفيش داتا لسه</div>`;
+  const w = 600, h = 220, p = 24, mx = Math.max(...values, 1) * 1.15;
+  const pts = values.map((v, i) => [p + (i / Math.max(values.length - 1, 1)) * (w - p * 2), h - p - (v / mx) * (h - p * 2)]);
+  let d = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i = 1; i < pts.length; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], cx = (x0 + x1) / 2; d += ` C${cx},${y0} ${cx},${y1} ${x1},${y1}`; }
+  const id = 'a' + Math.random().toString(36).slice(2, 8), last = pts.at(-1);
+  const step = Math.ceil(values.length / 8);
+  const lbl = labels.map((t, i) => (i % step === step - 1 || i === labels.length - 1) ? `<text x="${pts[i][0].toFixed(1)}" y="${h - 4}" font-size="10" fill="var(--faint)" text-anchor="middle">${esc(t)}</text>` : '').join('');
+  const grid = [0.25, 0.5, 0.75].map((f) => `<line x1="${p}" x2="${w - p}" y1="${p + f * (h - p * 2)}" y2="${p + f * (h - p * 2)}" stroke="var(--line)" stroke-dasharray="3 4"/>`).join('');
+  return `<div class="chart"><svg viewBox="0 0 ${w} ${h}" direction="ltr" role="img"><defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--accent-2)" stop-opacity=".35"/><stop offset="1" stop-color="var(--accent-2)" stop-opacity="0"/></linearGradient></defs>
+    ${grid}<path d="${d} L${last[0]},${h - p} L${pts[0][0]},${h - p}Z" fill="url(#${id})"/><path d="${d}" fill="none" stroke="var(--accent-2)" stroke-width="2.2" style="filter:drop-shadow(0 0 6px var(--accent-2))"/>
+    <circle cx="${last[0]}" cy="${last[1]}" r="4" fill="var(--accent-2)" style="filter:drop-shadow(0 0 6px var(--accent-2))"/>${lbl}</svg></div>`;
+};
+
+/** live list: feed([{text, tone, when}]) — text is escaped; use **x** for bold */
+export const feed = (items) => items.length ? `<div class="feed">${items.map((i) => `<div class="it"><span class="st tone-${i.tone || 'info'}"></span><span>${esc(i.text).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')}</span><span class="when">${esc(i.when || '')}</span></div>`).join('')}</div>` : `<div class="empty">مفيش حاجة لسه</div>`;
+
+/** filter pills: chips(['النهارده','امبارح'], 0) */
+export const chips = (labels, on = 0) => `<div class="chips">${labels.map((l, i) => `<button type="button" class="chip${i === on ? ' on' : ''}" data-chip="${i}">${esc(l)}</button>`).join('')}</div>`;
 
 /** titled section: panel('آخر الأوردرات', table(...)) */
 export const panel = (title, inner, extraClass = '') => `<section class="panel ${extraClass}">${title ? `<h2>${esc(title)}</h2>` : ''}${inner}</section>`;
