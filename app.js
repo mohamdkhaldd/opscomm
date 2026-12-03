@@ -184,7 +184,12 @@ async function start(session) {
   ctx.user = session.user;
   if (needPassword) { setPasswordView(); return; }
   root.innerHTML = C.loading();
-  try { await loadContext(); } catch (e) { root.innerHTML = `<main>${C.errorBox('Cannot reach the database', e.message)}</main>`; return; }
+  try { await loadContext(); } catch (e) {
+    root.innerHTML = `<main>${C.errorBox('Cannot reach the database', e.message)}<p><button class="btn" id="rt">Try again</button> <button class="btn" id="so">Sign out</button></p></main>`;
+    document.getElementById('rt').onclick = () => location.reload();
+    document.getElementById('so').onclick = () => sb.auth.signOut();
+    return;
+  }
   if (!ctx.isMember) { loginMsg = 'This account has no access to OpsComm.'; await sb.auth.signOut(); return; }
   shell(); route();
 }
