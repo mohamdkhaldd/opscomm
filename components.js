@@ -134,5 +134,15 @@ export const MODULE_STATUS = {
   not_built: ['Not built', 'info'], building: ['Building', 'wait'], live: ['Live', 'ok'], off: ['Off', 'bad'],
 };
 
-/** OpsComm logo mark: a hub with four uneven channels, curved arms turning one way (pinwheel + constellation) */
-export const logo = () => `<svg class="mark" viewBox="-40 -40 80 80" aria-hidden="true"><path d="M-30 -22 L24 -31 L33 18 L-17 31 Z" fill="none" stroke="var(--accent-3)" stroke-width="2.4" opacity=".5" stroke-linejoin="round"/><path d="M0 0 Q-7.3 -21.5 -30 -22 M0 0 Q22.9 -7.1 24 -31 M0 0 Q10.2 20.6 33 18 M0 0 Q-19.4 9.6 -17 31" fill="none" stroke="var(--accent-2)" stroke-width="5" stroke-linecap="round"/><circle r="11" fill="var(--accent-3)"/><circle cx="-30" cy="-22" r="6.5" fill="var(--accent-2)"/><circle cx="24" cy="-31" r="9" fill="var(--accent-2)"/><circle cx="33" cy="18" r="6" fill="var(--accent-2)"/><circle cx="-17" cy="31" r="7.5" fill="var(--accent-2)"/></svg>`;
+/** OpsComm logo mark: a hub with curved arms (pinwheel) to four uneven channels (constellation): chat, order bag, cash, parcel */
+export const logo = () => `<svg class="mark" viewBox="-42 -42 84 84" aria-hidden="true">
+<path d="M-30 -22 L24 -31 L33 18 L-17 31 Z" fill="none" stroke="var(--accent-3)" stroke-width="2" opacity=".4" stroke-linejoin="round"/>
+<path d="M0 0 Q-7.3 -21.5 -30 -22 M0 0 Q22.9 -7.1 24 -31 M0 0 Q10.2 20.6 33 18 M0 0 Q-19.4 9.6 -17 31" fill="none" stroke="var(--accent-2)" stroke-width="4.5" stroke-linecap="round"/>
+<circle r="11" fill="var(--accent-3)"/>
+<path fill="var(--accent-2)" d="M-38 -29 h16 a3 3 0 0 1 3 3 v8 a3 3 0 0 1 -3 3 h-9 l-6 5 v-5 h-1 a3 3 0 0 1 -3 -3 v-8 a3 3 0 0 1 3 -3 z"/>
+<circle cx="-34" cy="-22" r="1.4" fill="var(--bg)"/><circle cx="-30" cy="-22" r="1.4" fill="var(--bg)"/><circle cx="-26" cy="-22" r="1.4" fill="var(--bg)"/>
+<path d="M19 -33 v-3 a5 5 0 0 1 10 0 v3" fill="none" stroke="var(--accent-2)" stroke-width="2.6" stroke-linecap="round"/>
+<path fill="var(--accent-2)" d="M14 -33 h20 l-1.5 15 a2 2 0 0 1 -2 1.8 h-13 a2 2 0 0 1 -2 -1.8 z"/>
+<circle cx="33" cy="18" r="8" fill="var(--accent-2)"/><circle cx="33" cy="18" r="4" fill="none" stroke="var(--bg)" stroke-width="1.8"/>
+<rect x="-25" y="23" width="16" height="16" rx="2.5" fill="var(--accent-2)"/><path d="M-17 23 v7 M-25 28.5 h16" stroke="var(--bg)" stroke-width="1.8" fill="none"/>
+</svg>`;

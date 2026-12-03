@@ -44,7 +44,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .app{display:grid;grid-template-columns:var(--side-w) 1fr;min-height:100vh}
 .side{position:sticky;top:0;height:100vh;overflow:auto;padding:20px 12px;border-right:1px solid var(--line);background:var(--side);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);display:flex;flex-direction:column}
 .brand{display:flex;align-items:center;gap:10px;font-family:var(--font-head);font-weight:800;font-size:18px;letter-spacing:-.2px;color:var(--text);margin:0 8px 22px}
-.brand .mark{width:28px;height:28px;flex:none}
+.brand .mark{width:32px;height:32px;flex:none}
 .nav{display:flex;flex-direction:column;gap:1px}
 .nav-label{font-size:10.5px;font-weight:600;letter-spacing:.9px;text-transform:uppercase;color:var(--faint);margin:16px 10px 6px}
 .nav-label:first-child{margin-top:0}
