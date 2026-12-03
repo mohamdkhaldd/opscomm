@@ -7,73 +7,98 @@ import { initWaves } from './waves.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
-// slug, title, systems that fill it (codes in platform_modules), stage shown while not built
+// line icons (16px)
+const I = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ICON = {
+  inbox: I('<path d="M3 13h5l2 3h4l2-3h5"/><path d="M5 5h14l2 8v6H3v-6z"/>'),
+  chat: I('<path d="M4 5h16v11H9l-5 4z"/>'),
+  orders: I('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>'),
+  comment: I('<path d="M21 12a8 8 0 0 1-12 7l-5 1 1-4a8 8 0 1 1 16-4z"/>'),
+  truck: I('<path d="M3 6h11v10H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>'),
+  users: I('<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 4.5a3 3 0 0 1 0 6M21 20c0-2.6-1.6-4.8-4-5.6"/>'),
+  star: I('<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>'),
+  repeat: I('<path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 12a8 8 0 0 1-14 5.3L4 15"/><path d="M20 4v5h-5M4 20v-5h5"/>'),
+  ret: I('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>'),
+  cash: I('<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>'),
+  report: I('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
+  alert: I('<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/>'),
+  profit: I('<path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/>'),
+  map: I('<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>'),
+  box: I('<path d="m3 7 9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/>'),
+  ads: I('<path d="M3 11v2a2 2 0 0 0 2 2h2l6 4V5L7 9H5a2 2 0 0 0-2 2z"/><path d="M17 9a4 4 0 0 1 0 6"/>'),
+  spark: I('<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>'),
+  pulse: I('<path d="M3 12h4l3-7 4 14 3-7h4"/>'),
+  plan: I('<path d="M4 5h16M4 12h10M4 19h6"/><circle cx="18" cy="17" r="3"/>'),
+  gear: I('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 4V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+};
+
+// slug, title, systems that fill it (codes in platform_modules), menu group, icon
 export const PAGES = [
-  { slug: 'inbox', title: 'الإنبوكس', owners: ['S08'] },
-  { slug: 'conversations', title: 'المحادثات', owners: ['S04'] },
-  { slug: 'orders', title: 'الأوردرات', owners: ['S03', 'S06'] },
-  { slug: 'comments', title: 'الكومنتات', owners: ['S05'] },
-  { slug: 'shipments', title: 'الشحنات وفشل التوصيل', owners: ['S07'] },
-  { slug: 'customers', title: 'العملاء والشرايح', owners: ['S10'] },
-  { slug: 'reviews', title: 'الريفيوهات', owners: ['S11'] },
-  { slug: 'retention', title: 'الريتينشن والكارت', owners: ['S12', 'S09'] },
-  { slug: 'returns', title: 'المرتجعات', owners: ['S17'] },
-  { slug: 'cod', title: 'التحصيلة', owners: ['S18'] },
-  { slug: 'report', title: 'التقرير اليومي والأسبوعي', owners: ['S22'] },
-  { slug: 'claims', title: 'الشحنات المتعطلة والمطالبات', owners: ['BOSTA'], group: 'later' },
-  { slug: 'profit', title: 'الربح', owners: ['S19'], group: 'later' },
-  { slug: 'regions', title: 'المناطق', owners: ['S16'], group: 'later' },
-  { slug: 'inventory', title: 'المخزون', owners: ['S15'], group: 'later' },
-  { slug: 'ads', title: 'الإعلانات', owners: ['S13'], group: 'later' },
-  { slug: 'assistant', title: 'الداشبورد والمساعد', owners: ['S20-S21'], group: 'later' },
-  { slug: 'status', title: 'حالة السيستم', owners: ['PLATFORM'], always: true, group: 'platform' },
-  { slug: 'plan', title: 'خطة البناء', owners: ['PLATFORM'], always: true, group: 'platform' },
-  { slug: 'settings', title: 'الإعدادات', owners: ['PLATFORM'], always: true, group: 'platform' },
+  { slug: 'inbox', title: 'Inbox', owners: ['S08'], group: 'Operations', icon: 'inbox' },
+  { slug: 'conversations', title: 'Conversations', owners: ['S04'], group: 'Operations', icon: 'chat' },
+  { slug: 'orders', title: 'Orders', owners: ['S03', 'S06'], group: 'Operations', icon: 'orders' },
+  { slug: 'comments', title: 'Comments', owners: ['S05'], group: 'Operations', icon: 'comment' },
+  { slug: 'shipments', title: 'Shipments', owners: ['S07'], group: 'Operations', icon: 'truck' },
+  { slug: 'returns', title: 'Returns', owners: ['S17'], group: 'Operations', icon: 'ret' },
+  { slug: 'cod', title: 'COD reconciliation', owners: ['S18'], group: 'Operations', icon: 'cash' },
+  { slug: 'customers', title: 'Customers & segments', owners: ['S10'], group: 'Customers', icon: 'users' },
+  { slug: 'reviews', title: 'Reviews', owners: ['S11'], group: 'Customers', icon: 'star' },
+  { slug: 'retention', title: 'Retention & carts', owners: ['S12', 'S09'], group: 'Customers', icon: 'repeat' },
+  { slug: 'report', title: 'Daily & weekly report', owners: ['S22'], group: 'Insights', icon: 'report' },
+  { slug: 'claims', title: 'Stuck shipments & claims', owners: ['BOSTA'], group: 'Insights', icon: 'alert' },
+  { slug: 'profit', title: 'Profit', owners: ['S19'], group: 'Insights', icon: 'profit' },
+  { slug: 'regions', title: 'Regions', owners: ['S16'], group: 'Insights', icon: 'map' },
+  { slug: 'inventory', title: 'Inventory', owners: ['S15'], group: 'Insights', icon: 'box' },
+  { slug: 'ads', title: 'Ads', owners: ['S13'], group: 'Insights', icon: 'ads' },
+  { slug: 'assistant', title: 'Dashboard & assistant', owners: ['S20-S21'], group: 'Insights', icon: 'spark' },
+  { slug: 'status', title: 'System status', owners: ['PLATFORM'], always: true, group: 'Platform', icon: 'pulse' },
+  { slug: 'plan', title: 'Build plan', owners: ['PLATFORM'], always: true, group: 'Platform', icon: 'plan' },
+  { slug: 'settings', title: 'Settings', owners: ['PLATFORM'], always: true, group: 'Platform', icon: 'gear' },
 ];
 
 const root = document.getElementById('root');
 const ctx = { sb, C, user: null, isAdmin: false, modules: {}, settings: {}, PAGES };
 
-// theme (light / dark), remembered per browser
+// theme (dark default / light), remembered per browser
 const theme = {
   get() { try { return localStorage.getItem('opscomm-theme') || 'dark'; } catch { return 'dark'; } },
   set(t) { document.documentElement.dataset.theme = t; try { localStorage.setItem('opscomm-theme', t); } catch { /* private mode */ } },
 };
 theme.set(theme.get());
 initWaves();
+const brand = () => `<div class="brand">${C.logo()}<span>OpsComm</span></div>`;
+
 function loginView(msg = '') {
-  document.title = 'OpsComm - تسجيل الدخول';
+  document.title = 'OpsComm · Sign in';
   root.innerHTML = `<div class="login"><form id="lf" autocomplete="on">
-    <div class="brand">OpsComm</div>
-    <div class="field"><label for="em">الإيميل</label><input class="input" id="em" type="email" dir="ltr" required autocomplete="username"></div>
-    <div class="field"><label for="pw">الباسورد</label><input class="input" id="pw" type="password" dir="ltr" required autocomplete="current-password"></div>
-    <button class="btn primary" style="width:100%">دخول</button>
+    ${brand()}<p class="sub">Sign in to your operations workspace.</p>
+    <div class="field"><label for="em">Email</label><input class="input" id="em" type="email" required autocomplete="username"></div>
+    <div class="field"><label for="pw">Password</label><input class="input" id="pw" type="password" required autocomplete="current-password"></div>
+    <button class="btn primary" style="width:100%;justify-content:center;padding:10px">Sign in</button>
     <div class="msg tone-bad" id="lm" style="margin-top:10px">${C.esc(msg)}</div>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px">
-      <button type="button" class="btn" id="fp" style="border:0;background:none;padding:0;color:var(--muted)">نسيت الباسورد</button></div>
+    <button type="button" class="btn" id="fp" style="border:0;background:none;padding:0;color:var(--muted)">Forgot password?</button>
   </form></div>`;
-  document.getElementById('fp').onclick = async () => {
-    const email = document.getElementById('em').value.trim(), lm = document.getElementById('lm');
-    if (!email) { lm.textContent = 'اكتب الإيميل الأول'; return; }
-    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
-    lm.className = 'msg ' + (error ? 'tone-bad' : 'tone-ok');
-    lm.textContent = error ? error.message : 'لو الإيميل متسجل، هيوصلك لينك تعمل منه باسورد جديد';
-  };
   document.getElementById('lf').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const lm = document.getElementById('lm'); lm.textContent = '';
+    const lm = document.getElementById('lm'); lm.className = 'msg tone-bad'; lm.textContent = '';
     const { error } = await sb.auth.signInWithPassword({ email: document.getElementById('em').value.trim(), password: document.getElementById('pw').value });
-    if (error) lm.textContent = 'الإيميل أو الباسورد غلط';
+    if (error) lm.textContent = 'Wrong email or password.';
   });
+  document.getElementById('fp').onclick = async () => {
+    const email = document.getElementById('em').value.trim(), lm = document.getElementById('lm');
+    if (!email) { lm.textContent = 'Type your email first.'; return; }
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    lm.className = 'msg ' + (error ? 'tone-bad' : 'tone-ok');
+    lm.textContent = error ? error.message : 'If this email has an account, a reset link is on its way.';
+  };
 }
 
 function setPasswordView() {
-  document.title = 'OpsComm - اعمل باسورد';
+  document.title = 'OpsComm · Set password';
   root.innerHTML = `<div class="login"><form id="pf">
-    <div class="brand">OpsComm</div>
-    <p class="sub" style="margin-top:0">اكتب الباسورد اللي هتدخل بيه بعد كده (٨ حروف على الأقل).</p>
-    <div class="field"><label for="np">الباسورد الجديد</label><input class="input" id="np" type="password" dir="ltr" minlength="8" required autocomplete="new-password"></div>
-    <button class="btn primary" style="width:100%">احفظ وادخل</button>
+    ${brand()}<p class="sub">Choose the password you will sign in with (8+ characters).</p>
+    <div class="field"><label for="np">New password</label><input class="input" id="np" type="password" minlength="8" required autocomplete="new-password"></div>
+    <button class="btn primary" style="width:100%;justify-content:center;padding:10px">Save and continue</button>
     <div class="msg tone-bad" id="pm" style="margin-top:10px"></div></form></div>`;
   document.getElementById('pf').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -90,40 +115,38 @@ function ownersState(page) {
   const live = rows.some((r) => r.status === 'live');
   const building = rows.some((r) => r.status === 'building');
   const stage = Math.min(...rows.map((r) => r.stage_no));
-  return { live, building, stage: Number.isFinite(stage) ? stage : '؟', names: page.owners.join(' و') };
+  return { live, building, stage: Number.isFinite(stage) ? stage : '?', names: page.owners.join(' & ') };
 }
 
 function shell() {
   const navItem = (p) => {
     const s = ownersState(p);
-    const dot = p.always ? '' : `<span class="dot ${s.live ? 'live' : s.building ? 'building' : ''}" title="${s.live ? 'شغال' : s.building ? 'بيتبني' : 'لسه'}"></span>`;
-    return `<a href="#/${p.slug}" data-slug="${p.slug}"><span>${C.esc(p.title)}</span>${dot}</a>`;
+    const dot = p.always ? '' : `<span class="dot ${s.live ? 'live' : s.building ? 'building' : ''}" title="${s.live ? 'Live' : s.building ? 'Building' : 'Not built'}"></span>`;
+    return `<a href="#/${p.slug}" data-slug="${p.slug}">${ICON[p.icon] || ''}<span>${C.esc(p.title)}</span>${dot}</a>`;
   };
-  const group = (g) => PAGES.filter((p) => (p.group || 'main') === g).map(navItem).join('');
+  const groups = [...new Set(PAGES.map((p) => p.group))];
   root.innerHTML = `<div class="app" id="app">
-    <aside class="side" id="side">
-      <div class="brand">OpsComm</div>
-      <nav class="nav" id="nav">${group('main')}<div class="nav-sep"></div>${group('later')}<div class="nav-sep"></div>${group('platform')}</nav>
-      <div class="side-foot"><span dir="ltr">${C.esc(ctx.user.email)}</span>
-        <button id="tt">${theme.get() === 'dark' ? 'الوضع الفاتح' : 'الوضع الليلي'}</button>
-        <button id="lo">خروج</button></div>
+    <aside class="side" id="side">${brand()}
+      <nav class="nav" id="nav">${groups.map((g) => `<div class="nav-label">${C.esc(g)}</div>${PAGES.filter((p) => p.group === g).map(navItem).join('')}`).join('')}</nav>
+      <div class="side-foot"><span class="who">${C.esc(ctx.user.email)}${ctx.isAdmin ? ' · admin' : ''}</span>
+        <div class="row"><button id="tt">${theme.get() === 'dark' ? 'Light mode' : 'Dark mode'}</button><button id="lo">Sign out</button></div></div>
     </aside>
     <div style="min-width:0">
-      <div class="topbar"><div class="brand">OpsComm</div><button class="btn" id="menu" aria-label="القايمة">القايمة</button></div>
+      <div class="topbar">${brand()}<button class="btn" id="menu" aria-label="Menu">Menu</button></div>
       <main id="main"></main>
     </div></div>`;
   const app = document.getElementById('app');
   document.getElementById('menu').onclick = (e) => { e.stopPropagation(); app.classList.toggle('open'); };
   document.getElementById('nav').addEventListener('click', () => app.classList.remove('open'));
   document.addEventListener('click', (e) => { if (app.classList.contains('open') && !document.getElementById('side').contains(e.target)) app.classList.remove('open'); });
-  document.getElementById('tt').onclick = (e) => { const t = theme.get() === 'dark' ? 'light' : 'dark'; theme.set(t); e.target.textContent = t === 'dark' ? 'الوضع الفاتح' : 'الوضع الليلي'; };
+  document.getElementById('tt').onclick = (e) => { const t = theme.get() === 'dark' ? 'light' : 'dark'; theme.set(t); e.target.textContent = t === 'dark' ? 'Light mode' : 'Dark mode'; };
   document.getElementById('lo').onclick = () => sb.auth.signOut();
 }
 
 async function loadContext() {
   const [mem, adm, mods, sets] = await Promise.all([
     sb.rpc('platform_is_member'), sb.rpc('platform_is_admin'),
-    sb.from('platform_modules').select('code,name_ar,stage_no,status,enabled,page_slug,built_at,report_path,notes'),
+    sb.from('platform_modules').select('code,name_ar,name_en,stage_no,status,enabled,page_slug,built_at,report_path,notes'),
     sb.from('platform_settings').select('key,value'),
   ]);
   if (mem.error) throw mem.error;
@@ -138,11 +161,11 @@ async function route() {
   const slug = (location.hash.match(/^#\/([\w-]+)/) || [])[1] || 'inbox';
   const page = PAGES.find((p) => p.slug === slug) || PAGES[0];
   document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('on', a.dataset.slug === page.slug));
-  document.title = `OpsComm - ${page.title}`;
+  document.title = `OpsComm · ${page.title}`;
   const seq = ++renderSeq;
   const s = ownersState(page);
-  if (!page.always && !s.live && !s.building) { main.innerHTML = C.pageHead(page.title) + C.notBuilt(s.stage, s.names); return; }
-  main.innerHTML = C.pageHead(page.title) + C.loading();
+  if (!page.always && !s.live && !s.building) { main.innerHTML = C.pageHead(page.title, '', '', page.group) + C.notBuilt(s.stage, s.names); return; }
+  main.innerHTML = C.pageHead(page.title, '', '', page.group) + C.loading();
   try {
     const mod = await import(`./pages/${page.slug}.js`);
     if (seq !== renderSeq) return;
@@ -151,7 +174,7 @@ async function route() {
     await mod.default.render(el, { ...ctx, page, state: s });
   } catch (err) {
     if (seq !== renderSeq) return;
-    main.innerHTML = C.pageHead(page.title) + (s.live ? C.errorBox('الصفحة وقعت', err.message || String(err)) : C.building(s.names));
+    main.innerHTML = C.pageHead(page.title, '', '', page.group) + (s.live ? C.errorBox('This page failed to load', err.message || String(err)) : C.building(s.names));
   }
 }
 
@@ -160,18 +183,18 @@ async function start(session) {
   if (!session) { ctx.user = null; loginView(loginMsg); loginMsg = ''; return; }
   ctx.user = session.user;
   if (needPassword) { setPasswordView(); return; }
-  root.innerHTML = C.loading('بيحمّل...');
-  try { await loadContext(); } catch (e) { root.innerHTML = `<main>${C.errorBox('مش قادر أوصل للداتابيز', e.message)}</main>`; return; }
-  if (!ctx.isMember) { loginMsg = 'الحساب ده مالوش صلاحية على OpsComm'; await sb.auth.signOut(); return; }
+  root.innerHTML = C.loading();
+  try { await loadContext(); } catch (e) { root.innerHTML = `<main>${C.errorBox('Cannot reach the database', e.message)}</main>`; return; }
+  if (!ctx.isMember) { loginMsg = 'This account has no access to OpsComm.'; await sb.auth.signOut(); return; }
   shell(); route();
 }
 
 window.addEventListener('hashchange', route);
-let current = undefined;
+let current;
 sb.auth.onAuthStateChange((ev, session) => {
   if (ev === 'PASSWORD_RECOVERY') needPassword = true;
   const id = session?.user?.id ?? null;
-  if (id === current) return;
+  if (id === current && ev !== 'PASSWORD_RECOVERY') return;
   current = id;
   setTimeout(() => start(session), 0);
 });

@@ -1,76 +1,58 @@
 // OpsComm shared components. Every page uses these (and theme.css). They return HTML strings.
+// UI language: English. Data (names, products) can be Arabic: tables and feeds handle mixed text.
 // Pass user data through esc() (the helpers here already do).
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = new Intl.NumberFormat('en-US');
 export const num = (n) => (n === null || n === undefined || n === '' ? '—' : nf.format(Number(n)));
-export const money = (n) => (n === null || n === undefined ? '—' : `${nf.format(Math.round(Number(n)))} ج.م`);
+export const money = (n) => (n === null || n === undefined ? '—' : `${nf.format(Math.round(Number(n)))} EGP`);
 export const date = (d, withTime = true) => {
   if (!d) return '—';
   const o = { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', year: 'numeric' };
   if (withTime) Object.assign(o, { hour: 'numeric', minute: '2-digit' });
-  return new Intl.DateTimeFormat('ar-EG-u-nu-latn', o).format(new Date(d));
+  return new Intl.DateTimeFormat('en-GB', o).format(new Date(d));
 };
 
-/** page header: pageHead('الأوردرات', 'آخر ٣٠ يوم', '<button class="btn">..</button>') */
-export const pageHead = (title, sub = '', actions = '') =>
-  `<div class="page-head"><div><h1>${esc(title)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</div><div>${actions}</div></div>`;
+/** page header: pageHead('Orders', 'Last 30 days', actionsHtml, 'Operations') */
+export const pageHead = (title, sub = '', actions = '', eyebrow = '') =>
+  `<div class="page-head"><div>${eyebrow ? `<div class="eyebrow">${esc(eyebrow)}</div>` : ''}<h1>${esc(title)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</div><div>${actions}</div></div>`;
+
+/** segmented filter: seg(['Today','Yesterday','7 days'], 0) -> buttons with data-seg="i" */
+export const seg = (labels, on = 0) => `<div class="seg" role="tablist">${labels.map((l, i) => `<button type="button" class="${i === on ? 'on' : ''}" data-seg="${i}">${esc(l)}</button>`).join('')}</div>`;
+
+/** column micro-chart for cards: microBars([3,5,4,8]); last column highlighted */
+export const microBars = (vals) => {
+  if (!vals || vals.length < 2) return '';
+  const w = 84, h = 40, mx = Math.max(...vals, 1), bw = w / vals.length;
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${vals.map((v, i) => {
+    const bh = Math.max(2, (v / mx) * (h - 2)), last = i === vals.length - 1;
+    return `<rect x="${(i * bw + 1).toFixed(1)}" y="${(h - bh).toFixed(1)}" width="${Math.max(bw - 2, 1).toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="${last ? 'var(--accent-2)' : 'var(--line)'}"/>`;
+  }).join('')}</svg>`;
+};
 
 /**
- * number cards: kpis([{label, value, unit, badge, tone:'ok'|'bad'|'wait'|'info', note, spark:[..numbers], hero}])
- * badge = small colored pill (e.g. '+12%'); note = grey text after it; spark = tiny line chart; hero = glowing number
+ * number cards: kpis([{label, value, unit, delta:'+12.4%', tone:'ok'|'bad'|'wait'|'info', note, spark:[..], hero}])
+ * delta = colored change; note = grey text; spark = column micro-chart; hero = gradient number + top line
  */
 export const kpis = (items) =>
-  `<section class="kpis">${items.map((k) => `<div class="kpi${k.hero ? ' hero' : ''}"><div class="l">${esc(k.label)}</div>
-    <div class="v"><bdi>${esc(k.value)}</bdi>${k.unit ? ` <small>${esc(k.unit)}</small>` : ''}</div>
-    <div class="d">${k.badge ? `<span class="badge ${k.tone || 'info'}" dir="ltr">${esc(k.badge)}</span>` : ''}<span class="${!k.badge && k.tone ? 'tone-' + k.tone : ''}">${esc(k.note ?? '')}</span></div>
-    ${k.spark ? `<div class="spark">${sparkline(k.spark)}</div>` : ''}</div>`).join('')}</section>`;
+  `<section class="kpis">${items.map((k) => `<div class="kpi${k.hero ? ' hero' : ''}">
+    <div class="l">${esc(k.label)}</div>
+    <div class="v">${esc(k.value)}${k.unit ? `<small>${esc(k.unit)}</small>` : ''}</div>
+    <div class="d">${k.delta ? `<span class="delta tone-${k.tone || 'info'}">${esc(k.delta)}</span>` : ''}<span class="${!k.delta && k.tone ? 'tone-' + k.tone : ''}">${esc(k.note ?? '')}</span></div>
+    ${k.spark ? `<div class="spark">${microBars(k.spark)}</div>` : ''}</div>`).join('')}</section>`;
 
-/** tiny line chart for cards: sparkline([3,5,4,8]) */
-export const sparkline = (vals, color = 'var(--accent-2)') => {
-  if (!vals || vals.length < 2) return '';
-  const w = 200, h = 34, mn = Math.min(...vals), mx = Math.max(...vals), sp = mx - mn || 1;
-  const pts = vals.map((v, i) => [(i / (vals.length - 1)) * w, h - 3 - ((v - mn) / sp) * (h - 8)]);
-  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join('');
-  const id = 'g' + Math.random().toString(36).slice(2, 8);
-  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" direction="ltr"><defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".35"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
-    <path d="${d}L${w},${h}L0,${h}Z" fill="url(#${id})"/><path d="${d}" fill="none" stroke="${color}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
-    <circle cx="${pts.at(-1)[0]}" cy="${pts.at(-1)[1]}" r="2.6" fill="${color}"/></svg>`;
-};
+/** card with a title: panel('Latest orders', html, 'optional hint on the right') */
+export const panel = (title, inner, hint = '') =>
+  `<section class="panel">${title ? `<div class="panel-head"><h2>${esc(title)}</h2>${hint ? `<span class="hint">${hint}</span>` : ''}</div>` : ''}${inner}</section>`;
 
-/** smooth area chart: areaChart([..values], [..labels]) */
-export const areaChart = (values, labels = []) => {
-  if (!values.length) return `<div class="empty">مفيش داتا لسه</div>`;
-  const w = 600, h = 220, p = 24, mx = Math.max(...values, 1) * 1.15;
-  const pts = values.map((v, i) => [p + (i / Math.max(values.length - 1, 1)) * (w - p * 2), h - p - (v / mx) * (h - p * 2)]);
-  let d = `M${pts[0][0]},${pts[0][1]}`;
-  for (let i = 1; i < pts.length; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], cx = (x0 + x1) / 2; d += ` C${cx},${y0} ${cx},${y1} ${x1},${y1}`; }
-  const id = 'a' + Math.random().toString(36).slice(2, 8), last = pts.at(-1);
-  const step = Math.ceil(values.length / 8);
-  const lbl = labels.map((t, i) => (i % step === step - 1 || i === labels.length - 1) ? `<text x="${pts[i][0].toFixed(1)}" y="${h - 4}" font-size="10" fill="var(--faint)" text-anchor="middle">${esc(t)}</text>` : '').join('');
-  const grid = [0.25, 0.5, 0.75].map((f) => `<line x1="${p}" x2="${w - p}" y1="${p + f * (h - p * 2)}" y2="${p + f * (h - p * 2)}" stroke="var(--line)" stroke-dasharray="3 4"/>`).join('');
-  return `<div class="chart"><svg viewBox="0 0 ${w} ${h}" direction="ltr" role="img"><defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--accent-2)" stop-opacity=".35"/><stop offset="1" stop-color="var(--accent-2)" stop-opacity="0"/></linearGradient></defs>
-    ${grid}<path d="${d} L${last[0]},${h - p} L${pts[0][0]},${h - p}Z" fill="url(#${id})"/><path d="${d}" fill="none" stroke="var(--accent-2)" stroke-width="2.2" style="filter:drop-shadow(0 0 6px var(--accent-2))"/>
-    <circle cx="${last[0]}" cy="${last[1]}" r="4" fill="var(--accent-2)" style="filter:drop-shadow(0 0 6px var(--accent-2))"/>${lbl}</svg></div>`;
-};
-
-/** live list: feed([{text, tone, when}]) — text is escaped; use **x** for bold */
-export const feed = (items) => items.length ? `<div class="feed">${items.map((i) => `<div class="it"><span class="st tone-${i.tone || 'info'}"></span><span>${esc(i.text).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')}</span><span class="when">${esc(i.when || '')}</span></div>`).join('')}</div>` : `<div class="empty">مفيش حاجة لسه</div>`;
-
-/** filter pills: chips(['النهارده','امبارح'], 0) */
-export const chips = (labels, on = 0) => `<div class="chips">${labels.map((l, i) => `<button type="button" class="chip${i === on ? ' on' : ''}" data-chip="${i}">${esc(l)}</button>`).join('')}</div>`;
-
-/** titled section: panel('آخر الأوردرات', table(...)) */
-export const panel = (title, inner, extraClass = '') => `<section class="panel ${extraClass}">${title ? `<h2>${esc(title)}</h2>` : ''}${inner}</section>`;
-
-/** status label with a dot: status('اتسلّم', 'ok') */
+/** status label: status('Delivered', 'ok') */
 export const status = (text, tone = 'info') => `<span class="st tone-${tone}">${esc(text)}</span>`;
 
 /**
  * table({columns:[{key, label, num, hideMobile, html:(row)=>string}], rows, empty})
  * use html() only for trusted markup built with these helpers.
  */
-export const table = ({ columns, rows, empty = 'مفيش داتا لسه' }) => {
+export const table = ({ columns, rows, empty = 'No data yet' }) => {
   if (!rows || !rows.length) return `<div class="empty">${esc(empty)}</div>`;
   const cls = (c) => [c.num ? 'n' : '', c.hideMobile ? 'hide-m' : ''].join(' ');
   return `<div class="tbl"><table><thead><tr>${columns.map((c) => `<th class="${cls(c)}">${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${rows
@@ -78,39 +60,48 @@ export const table = ({ columns, rows, empty = 'مفيش داتا لسه' }) => 
     .join('')}</tbody></table></div>`;
 };
 
-/** bar chart: barChart([28,31,...], ['20','21',...]); last bar highlighted */
-export const barChart = (values, labels = [], { highlightLast = true } = {}) => {
-  if (!values.length) return `<div class="empty">مفيش داتا لسه</div>`;
-  const w = 560, h = 200, p = 24, mx = Math.max(...values, 1) * 1.15, bw = (w - p * 2) / values.length;
+/** column chart with average line: barChart([28,31,...], ['20','21',...]) */
+export const barChart = (values, labels = []) => {
+  if (!values.length) return `<div class="empty">No data yet</div>`;
+  const w = 600, h = 230, pl = 8, pr = 8, pt = 16, pb = 26, mx = Math.max(...values, 1) * 1.12;
+  const iw = w - pl - pr, ih = h - pt - pb, bw = iw / values.length, id = 'b' + Math.random().toString(36).slice(2, 8);
+  const avg = values.reduce((a, b) => a + b, 0) / values.length, ay = pt + ih - (avg / mx) * ih;
   const bars = values.map((v, i) => {
-    const bh = (v / mx) * (h - p * 2);
-    const on = highlightLast && i === values.length - 1;
-    return `<rect x="${(p + i * bw + 3).toFixed(1)}" y="${(h - p - bh).toFixed(1)}" width="${Math.max(bw - 6, 1).toFixed(1)}" height="${bh.toFixed(1)}" fill="var(--${on ? 'accent' : 'soft'})"><title>${esc(labels[i] ?? '')}: ${num(v)}</title></rect>`;
+    const bh = (v / mx) * ih, last = i === values.length - 1;
+    return `<rect x="${(pl + i * bw + bw * 0.18).toFixed(1)}" y="${(pt + ih - bh).toFixed(1)}" width="${(bw * 0.64).toFixed(1)}" height="${bh.toFixed(1)}" rx="4" fill="${last ? `url(#${id})` : 'var(--soft)'}"><title>${esc(labels[i] ?? '')}: ${num(v)}</title></rect>`;
   }).join('');
-  const step = Math.ceil(values.length / 8);
-  const lbl = labels.map((t, i) => (i % step === step - 1 || i === labels.length - 1) ? `<text x="${(p + i * bw + bw / 2).toFixed(1)}" y="${h - 6}" font-size="10" fill="var(--muted)" text-anchor="middle">${esc(t)}</text>` : '').join('');
-  const grid = [p, h / 2, h - p].map((y) => `<line x1="${p}" x2="${w - p}" y1="${y}" y2="${y}" stroke="var(--line)"/>`).join('');
-  return `<div class="chart"><svg viewBox="0 0 ${w} ${h}" direction="ltr" role="img">${grid}${bars}${lbl}</svg></div>`;
+  const step = Math.ceil(values.length / 10);
+  const lbl = labels.map((t, i) => (i % step === step - 1 || i === labels.length - 1) ? `<text x="${(pl + i * bw + bw / 2).toFixed(1)}" y="${h - 6}" font-size="10.5" fill="var(--faint)" text-anchor="middle">${esc(t)}</text>` : '').join('');
+  return `<div class="chart"><svg viewBox="0 0 ${w} ${h}" role="img"><defs><linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--accent-2)"/><stop offset="1" stop-color="var(--accent-3)"/></linearGradient></defs>
+    <line x1="${pl}" x2="${w - pr}" y1="${pt + ih}" y2="${pt + ih}" stroke="var(--line)"/>${bars}
+    <line x1="${pl}" x2="${w - pr}" y1="${ay.toFixed(1)}" y2="${ay.toFixed(1)}" stroke="var(--accent-3)" stroke-dasharray="4 5" opacity=".7"/>
+    <text x="${pl + 2}" y="${(ay - 6).toFixed(1)}" font-size="10.5" fill="var(--accent-text)">avg ${num(Math.round(avg))}</text>${lbl}</svg></div>`;
 };
+export const areaChart = barChart; // kept for older callers
 
-/** share bars: splitBars([{label:'واتساب', value:18}]) */
+/** share bars: splitBars([{label:'WhatsApp', value:18}]) */
 export const splitBars = (items) => {
   const mx = Math.max(...items.map((i) => i.value), 1);
   return `<div class="split">${items.map((i) => `<div class="row"><span>${esc(i.label)}</span><b>${num(i.value)}</b></div><div class="bar"><i style="width:${(i.value / mx) * 100}%"></i></div>`).join('')}</div>`;
 };
 
+/** timeline: feed([{text, tone, when}]) — text is escaped; **x** becomes bold */
+export const feed = (items) => items.length
+  ? `<div class="feed">${items.map((i) => `<div class="it tone-${i.tone || 'info'}"><span class="txt" dir="auto">${esc(i.text).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')}</span><span class="when">${esc(i.when || '')}</span></div>`).join('')}</div>`
+  : `<div class="empty">Nothing yet</div>`;
+
 /** page not built yet */
 export const notBuilt = (stageNo, systems) =>
-  `<div class="notice"><h3>لسه، هيتبني في المرحلة ${esc(stageNo)}</h3><p>الصفحة دي هيملاها ${esc(systems)} لما يتبني.</p></div>`;
+  `<div class="notice"><div class="ic">${esc(stageNo)}</div><div><h3>Not built yet</h3><p>This page arrives in stage ${esc(stageNo)} of 28, filled by ${esc(systems)}.</p></div></div>`;
 /** system is building now */
 export const building = (systems) =>
-  `<div class="notice"><h3>بيتبني دلوقتي</h3><p>${esc(systems)} شغال عليها، والصفحة هتتملا لما يخلص.</p></div>`;
+  `<div class="notice"><div class="ic">…</div><div><h3>Being built now</h3><p>${esc(systems)} is working on this page. It fills in when that stage is done.</p></div></div>`;
 /** error box (never let a page crash the site) */
 export const errorBox = (msg, detail = '') =>
-  `<div class="notice err"><h3>${esc(msg)}</h3>${detail ? `<p dir="auto">${esc(detail)}</p>` : ''}</div>`;
-export const loading = (text = 'بيحمّل...') => `<div class="loading">${esc(text)}</div>`;
+  `<div class="notice err"><div class="ic">!</div><div><h3>${esc(msg)}</h3>${detail ? `<p dir="auto">${esc(detail)}</p>` : ''}</div></div>`;
+export const loading = (text = 'Loading…') => `<div class="loading">${esc(text)}</div>`;
 
-/** small markdown renderer for reports (headings, lists, code, bold, links) */
+/** small markdown renderer for reports (headings, lists, code, bold) */
 export const md = (text) => {
   const lines = esc(text).split('\n'); let out = '', inCode = false, inList = false;
   const inline = (s) => s.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
@@ -118,10 +109,10 @@ export const md = (text) => {
     if (l.startsWith('```')) { if (inList) { out += '</ul>'; inList = false; } out += inCode ? '</pre>' : '<pre>'; inCode = !inCode; continue; }
     if (inCode) { out += l + '\n'; continue; }
     const li = l.match(/^\s*[-*] (.*)/);
-    if (li) { if (!inList) { out += '<ul>'; inList = true; } out += `<li>${inline(li[1])}</li>`; continue; }
+    if (li) { if (!inList) { out += '<ul>'; inList = true; } out += `<li dir="auto">${inline(li[1])}</li>`; continue; }
     if (inList) { out += '</ul>'; inList = false; }
     const hd = l.match(/^(#{1,4}) (.*)/);
-    if (hd) out += `<h${hd[1].length + 1}>${inline(hd[2])}</h${hd[1].length + 1}>`;
+    if (hd) out += `<h${hd[1].length + 1} dir="auto">${inline(hd[2])}</h${hd[1].length + 1}>`;
     else if (l.trim()) out += `<p dir="auto">${inline(l)}</p>`;
   }
   return out + (inList ? '</ul>' : '') + (inCode ? '</pre>' : '');
@@ -131,7 +122,7 @@ export const md = (text) => {
 export const modal = (title, html) => {
   const m = document.createElement('div');
   m.className = 'modal';
-  m.innerHTML = `<div class="box" role="dialog"><div class="page-head"><h1>${esc(title)}</h1><button class="btn" data-close>إقفل</button></div>${html}</div>`;
+  m.innerHTML = `<div class="box" role="dialog"><div class="page-head"><h1>${esc(title)}</h1><button class="btn" data-close>Close</button></div>${html}</div>`;
   const close = () => { m.remove(); document.removeEventListener('keydown', onKey); };
   const onKey = (e) => e.key === 'Escape' && close();
   m.addEventListener('click', (e) => { if (e.target === m || e.target.hasAttribute('data-close')) close(); });
@@ -140,5 +131,8 @@ export const modal = (title, html) => {
 };
 
 export const MODULE_STATUS = {
-  not_built: ['لسه', 'info'], building: ['بيتبني', 'wait'], live: ['شغال', 'ok'], off: ['متوقف', 'bad'],
+  not_built: ['Not built', 'info'], building: ['Building', 'wait'], live: ['Live', 'ok'], off: ['Off', 'bad'],
 };
+
+/** OpsComm logo mark (two linked rounded squares) */
+export const logo = () => `<svg class="mark" viewBox="0 0 26 26" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent-2)"/><stop offset="1" stop-color="var(--accent-3)"/></linearGradient></defs><rect x="1" y="1" width="15" height="15" rx="4.5" fill="url(#lg)"/><rect x="10" y="10" width="15" height="15" rx="4.5" fill="none" stroke="url(#lg)" stroke-width="2.2"/></svg>`;
