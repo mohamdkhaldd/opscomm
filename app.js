@@ -132,7 +132,7 @@ function shell() {
         <div class="row"><button id="tt">${theme.get() === 'dark' ? 'Light mode' : 'Dark mode'}</button><button id="lo">Sign out</button></div></div>
     </aside>
     <div style="min-width:0">
-      <div class="topbar">${brand()}<button class="btn" id="menu" aria-label="Menu">Menu</button></div>
+      <div class="topbar"><button class="burger" id="menu" aria-label="Menu"><span></span><span></span><span></span></button>${brand()}</div>
       <main id="main"></main>
     </div></div>`;
   const app = document.getElementById('app');

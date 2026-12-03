@@ -60,6 +60,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 .side-foot .row{display:flex;gap:14px}
 .side-foot button{all:unset;cursor:pointer;color:var(--muted)} .side-foot button:hover{color:var(--text)}
 .topbar{display:none}
+.burger{all:unset;cursor:pointer;width:40px;height:40px;display:flex;flex-direction:column;justify-content:center;gap:5px;padding:0 9px;border-radius:var(--r-sm)}
+.burger span{display:block;height:2px;border-radius:2px;background:var(--text)}
+.burger:active{background:var(--hover)}
 main{padding:28px var(--pad) 48px;min-width:0;max-width:1440px}
 
 /* header */
@@ -170,7 +173,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   .side{position:fixed;inset:0 auto 0 0;width:276px;z-index:40;transform:translateX(-100%);transition:transform .2s;background:var(--bg)}
   .app.open .side{transform:none;box-shadow:0 0 0 100vmax rgba(0,0,0,.5)}
   .topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);position:sticky;top:0;z-index:30}
-  .topbar .brand{margin:0}
+  .topbar .brand{margin:0 0 0 auto}
   main{padding:18px 16px 40px}
   h1{font-size:24px}
   .grid{grid-template-columns:1fr}
