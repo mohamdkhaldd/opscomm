@@ -1,18 +1,24 @@
-// Inbox (S08 fills Chatwoot). Link comes from setting inbox_url (demo: http://localhost:3000).
+// Inbox (S08): Chatwoot in a frame + weekly complaints. Link comes from setting inbox_url.
 export default {
-  async render(el, { C, settings, page }) {
+  async render(el, { sb, C, settings, page }) {
     const url = settings.inbox_url || 'http://localhost:3000';
     const mobile = matchMedia('(max-width:820px)').matches;
-    const reachable = await Promise.race([
-      fetch(url, { mode: 'no-cors', cache: 'no-store' }).then(() => true, () => false),
-      new Promise((r) => setTimeout(() => r(false), 3000)),
-    ]);
     const open = `<a class="btn" href="${C.esc(url)}" target="_blank" rel="noopener">Open in new tab</a>`;
-    if (!reachable) {
-      el.innerHTML = C.pageHead('Inbox', '', open, page.group)
-        + C.notBuilt('5', 'S08').replace('Not built yet', 'Opens on the laptop only').replace(/This page arrives.*?<\/p>/, 'In the demo the inbox runs on Mohamed\'s laptop. Open OpsComm there, or use the button.</p>');
-      return;
+    // Chrome asks once to let this site reach apps on this device; without it the frame stays empty.
+    let blocked = mobile && url.includes('localhost');
+    for (const name of ['loopback-network', 'local-network-access']) {
+      try { blocked = blocked || (await navigator.permissions.query({ name })).state === 'denied'; break; } catch {}
     }
-    el.innerHTML = C.pageHead('Inbox', '', open, page.group) + `<iframe class="frame ${mobile ? 'full' : ''}" src="${C.esc(url)}" title="Chatwoot"></iframe>`;
+    const frame = blocked
+      ? C.panel('Open the inbox in a new tab', '<p>The inbox runs on the laptop. This browser cannot show it inside the page. Use the button above on the laptop.</p>')
+      : `<iframe class="frame" allow="local-network-access; loopback-network; clipboard-write" src="${C.esc(url)}" title="Chatwoot"></iframe>
+         <p class="muted">Empty box? Allow "access to apps on this device" when the browser asks, or open in a new tab.</p>`;
+    const { data, error } = await sb.from('v_complaints_weekly').select('*').order('week', { ascending: false }).order('total', { ascending: false }).limit(20);
+    const table = error ? C.errorBox('Complaints did not load', error.message) : C.table({
+      columns: [{ key: 'week', label: 'Week' }, { key: 'type', label: 'Type' }, { key: 'product', label: 'Product' },
+        { key: 'governorate', label: 'Governorate', hideMobile: true }, { key: 'total', label: 'Count', num: true }],
+      rows: data, empty: 'No complaints yet',
+    });
+    el.innerHTML = C.pageHead('Inbox', '', open, page.group) + frame + C.panel('Complaints by week', table);
   },
 };
