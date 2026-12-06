@@ -35,7 +35,7 @@ const ICON = {
 // slug, title, systems that fill it (codes in platform_modules), menu group, icon
 export const PAGES = [
   { slug: 'inbox', title: 'Inbox', owners: ['S08'], group: 'Operations', icon: 'inbox' },
-  { slug: 'conversations', title: 'Conversations', owners: ['S04'], group: 'Operations', icon: 'chat' },
+  { slug: 'conversations', title: 'Conversations', owners: ['S04', 'S02'], group: 'Operations', icon: 'chat' },
   { slug: 'orders', title: 'Orders', owners: ['S03', 'S06'], group: 'Operations', icon: 'orders' },
   { slug: 'comments', title: 'Comments', owners: ['S05'], group: 'Operations', icon: 'comment' },
   { slug: 'shipments', title: 'Shipments', owners: ['S07'], group: 'Operations', icon: 'truck' },
