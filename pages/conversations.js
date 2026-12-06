@@ -1,10 +1,18 @@
-// Page "conversations" (S04): every inbound and outbound message, filtered by channel and customer.
+// Page "conversations" (S04 + S02): every inbound and outbound message (tab Messages), and the bot (tab Bot, S02):
+// unknown questions, conversation topics, shelf-life dates.
+import bot from './conversations-bot.js';
 const CH = ['all', 'whatsapp', 'messenger', 'instagram'];
 const CH_NAME = { all: 'All', whatsapp: 'WhatsApp', messenger: 'Messenger', instagram: 'Instagram' };
 
 export default {
-  async render(el, { sb, C, page }) {
+  async render(el, ctx) {
+    const { sb, C, page } = ctx;
     let channel = 'all', customer = '';
+    const tabs = (on) => `<div style="margin-bottom:14px">${C.seg(['Messages', 'Bot'], on)}</div>`;
+    const wireTabs = () => el.querySelectorAll('[data-seg]').forEach((b) => {
+      if (b.closest('.tabs-top')) b.onclick = () => (Number(b.dataset.seg) === 1 ? bot.render(el, ctx, back) : draw());
+    });
+    const back = () => draw();
     const draw = async () => {
       el.innerHTML = C.pageHead(page.title, 'Newest first. Last 200 messages.', '<button class="btn" id="rf">Refresh</button>', page.group) + C.loading();
       let q = sb.from('messages').select('id,customer_id,channel,direction,body,media_url,msg_type,status,delivery_status,source_system,ad_id,sent_at,customers(name,phone)')
@@ -30,6 +38,7 @@ export default {
         : m.direction === 'out' ? C.status(m.delivery_status || 'sent', 'info')
         : m.status === 'unanswered' ? C.status('Unanswered', 'wait') : C.status('Answered', 'ok');
       el.innerHTML = C.pageHead(page.title, 'Newest first. Last 200 messages.', '<button class="btn" id="rf">Refresh</button>', page.group)
+        + `<div class="tabs-top">${tabs(0)}</div>`
         + C.kpis([
           { label: 'Messages shown', value: C.num(data.length) },
           { label: 'Inbound', value: C.num(data.filter((m) => m.direction === 'in').length) },
@@ -51,7 +60,8 @@ export default {
           }));
       el.querySelector('#rf').onclick = draw;
       el.querySelector('#cu').onchange = (e) => { customer = e.target.value; draw(); };
-      el.querySelectorAll('[data-seg]').forEach((b) => { b.onclick = () => { channel = CH[Number(b.dataset.seg)]; customer = ''; draw(); }; });
+      el.querySelectorAll('.panel [data-seg]').forEach((b) => { b.onclick = () => { channel = CH[Number(b.dataset.seg)]; customer = ''; draw(); }; });
+      wireTabs();
     };
     await draw();
   },
