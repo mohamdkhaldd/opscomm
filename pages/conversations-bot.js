@@ -10,14 +10,16 @@ const view = {
       + `<div class="tabs-top" style="margin-bottom:14px">${C.seg(['Messages', 'Bot'], 1)}</div>` + extra;
     el.innerHTML = head(C.loading());
     const since = new Date(Date.now() - 7 * 864e5).toISOString();
-    const [lab, unk, info, life, chats] = await Promise.all([
+    const [lab, unk, info, life, chats, ords, revs] = await Promise.all([
       sb.from('s02_conversation_labels').select('*').gte('created_at', since).order('session_end', { ascending: false }).limit(500),
       sb.from('s02_unknown_questions').select('id,question,bot_reply,channel,status,created_at').neq('channel', 'test').order('created_at', { ascending: false }).limit(100),
       sb.from('s02_product_info').select('shopify_product_id,title,product_type').order('product_type'),
       sb.from('s02_shelf_life').select('*'),
       sb.rpc('s02_admin_conversations'),
+      sb.rpc('s02_chat_orders', { p_days: 14 }),
+      sb.rpc('s02_review_list', { p_days: 14 }),
     ]);
-    const err = [lab, unk, info, life, chats].find((r) => r.error);
+    const err = [lab, unk, info, life, chats, ords, revs].find((r) => r.error);
     if (err) { el.innerHTML = head(C.errorBox('Could not load bot data', err.error.message)); wire(); return; }
     const L = lab.data, open = unk.data.filter((u) => u.status === 'open');
     const byBot = L.filter((l) => l.resolved_by === 'bot').length;
@@ -33,6 +35,17 @@ const view = {
         { label: 'Handed to staff', value: C.num(L.filter((l) => l.resolved_by !== 'bot').length), tone: 'info' },
         { label: 'Unanswered questions', value: C.num(open.length), tone: open.length ? 'wait' : 'ok', note: 'need a fixed answer' },
       ])
+      + C.panel('Orders from the chat (14 days)', C.table({
+        empty: 'No bills sent yet',
+        rows: ords.data || [],
+        columns: [
+          { label: 'Bill sent', html: (o) => C.esc(C.date(o.billed_at)) },
+          { label: 'Customer', html: (o) => `<span dir="auto">${C.esc(o.name || '')}</span>` },
+          { label: 'Channel', hideMobile: true, key: 'channel' },
+          { label: 'Result', html: (o) => (o.state === 'ordered' ? C.status('Order ' + (o.order || ''), 'ok') : C.status('Did not finish', 'bad')) },
+          { label: 'Total', num: true, html: (o) => (o.total ? C.money(o.total) : '') },
+        ],
+      }), 'Did not finish = the bot sent the bill but no order was created. Follow up with the customer.')
       + C.panel('Chats with the bot', C.table({
         empty: 'No chats in the last 30 days',
         rows: chats.data || [],
@@ -44,6 +57,17 @@ const view = {
           { label: '', html: (c) => isAdmin ? `${c.paused ? `<button class="btn" data-act="resume" data-cv="${c.conversation_id}">Resume bot</button> ` : ''}<button class="btn" data-act="reset" data-cv="${c.conversation_id}">Reset chat (test)</button>` : '' },
         ],
       }), 'Resume bot = the bot answers again. Reset chat = the bot forgets this chat (testing only).')
+      + C.panel('Review bot replies (14 days)', C.table({
+        empty: 'No bot replies yet',
+        rows: (revs.data || []).slice(0, 150),
+        columns: [
+          { label: 'Time', html: (r) => C.esc(C.date(r.at)) },
+          { label: 'Customer said', html: (r) => `<span dir="auto">${C.esc(r.customer || '')}</span>` },
+          { label: 'Bot replied', html: (r) => `<span dir="auto" style="white-space:pre-line">${C.esc(r.bot || '')}</span>` },
+          { label: 'Review', html: (r) => r.verdict ? C.status(r.verdict === 'ok' ? 'OK' : 'Wrong' + (r.note ? ': ' + r.note : ''), r.verdict === 'ok' ? 'ok' : 'bad')
+            : `<button class="btn" data-rv="${r.message_id}" data-v="ok">OK</button> <button class="btn" data-rv="${r.message_id}" data-v="wrong">Wrong</button>` },
+        ],
+      }), 'Check every reply in the first 2 weeks. Wrong = write what it should have said.')
       + C.panel('Topics (7 days)', Object.keys(counts).length
         ? C.splitBars(Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([t, v]) => ({ label: TOPIC_EN[t] || t, value: v })))
         : '<div class="empty">No labelled conversations yet. A conversation is labelled 30 minutes after it goes quiet.</div>')
@@ -86,6 +110,18 @@ const view = {
     function wire() {
       el.querySelector('#rf').onclick = () => view.render(el, ctx, back);
       el.querySelectorAll('.tabs-top [data-seg]').forEach((b) => { b.onclick = () => (Number(b.dataset.seg) === 0 ? back() : null); });
+      el.querySelectorAll('[data-rv]').forEach((b) => {
+        b.onclick = async () => {
+          let note = null;
+          if (b.dataset.v === 'wrong') {
+            const cell = b.closest('td');
+            if (!cell.querySelector('input')) { cell.insertAdjacentHTML('beforeend', '<div><input class="input" placeholder="What should it say?"> <button class="btn" data-save>Save</button></div>'); cell.querySelector('[data-save]').onclick = async () => { const { error } = await sb.rpc('s02_review_save', { p_message: b.dataset.rv, p_verdict: 'wrong', p_note: cell.querySelector('input').value }); cell.innerHTML = error ? C.esc(error.message) : C.status('Wrong', 'bad'); }; }
+            return;
+          }
+          const { error } = await sb.rpc('s02_review_save', { p_message: b.dataset.rv, p_verdict: 'ok', p_note: note });
+          b.closest('td').innerHTML = error ? C.esc(error.message) : C.status('OK', 'ok');
+        };
+      });
       el.querySelectorAll('[data-act]').forEach((b) => {
         b.onclick = async () => {
           b.disabled = true; b.textContent = '...';
