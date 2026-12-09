@@ -12,7 +12,7 @@ export default {
     const [ord, carts, edits] = await Promise.all([
       sb.from('s03_chat_orders').select('*').gte('created_at', since).order('created_at', { ascending: false }).limit(300),
       sb.from('s03_carts').select('conversation_id,channel,name,governorate,status,summary_total,upsell_offered,upsell_accepted,updated_at,items,payment_method')
-        .in('status', ['open', 'summary_sent', 'awaiting_payment']).gte('updated_at', since).order('updated_at', { ascending: false }).limit(100),
+        .in('status', ['open', 'summary_sent', 'awaiting_payment']).eq('is_test', false).gte('updated_at', since).order('updated_at', { ascending: false }).limit(100),
       sb.from('s03_order_edits').select('shopify_order_name,kind,ok,created_at').gte('created_at', since).order('created_at', { ascending: false }).limit(50),
     ]);
     const bad = [ord, carts, edits].find((r) => r.error);
