@@ -39,7 +39,7 @@ const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: fa
 const app = document.getElementById('app');
 const token = new URLSearchParams(location.search).get('t') || '';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const LABEL = ['', 'وحش', 'مش أحسن حاجة', 'كويس', 'كويس جدًا', 'ممتاز'];
+const LABEL = ['', 'ضعيف', 'مقبول', 'جيد', 'جيد جدًا', 'ممتاز'];
 const ERR = { bad_link: 'الرابط ده مش صحيح.', used: 'الرابط ده اتستخدم قبل كده، شكرًا إنك قيّمت.', expired: 'الرابط ده انتهى.',
   already_reviewed: 'الأوردر ده اتقيّم قبل كده، شكرًا ليك.', bad_rating: 'اختار عدد النجوم الأول.' };
 const end = (text) => { app.innerHTML = `<div class="done"><h1>${esc(text)}</h1></div>`; };
