@@ -3,7 +3,7 @@
 // that n8n `S23 - Sync Store` writes every 2 minutes.
 // ctx = { sb, C (components.js), user, isAdmin, modules, settings, page, state }. Use only C.* + theme.css.
 const SKIP = { returned_or_refused: 'returned or refused', opted_out: 'customer said stop', open_complaint: 'open complaint', seed_phone: 'demo phone',
-  not_test_customer: 'test mode: not a test customer', stale: 'too old', email_form: 'answered by e-mail form' };
+  not_test_customer: 'test mode: not a test customer', stale: 'too old' };
 const STATE = { await_answer: 'Waiting for answer', await_rating: 'Waiting for rating', await_comment: 'Waiting for opinion', await_publish: 'Asked to publish',
   await_problem: 'Waiting for problem details', done: 'Done' };
 const WHY = { bad_review: 'Bad review (1-2): never on the store, handled in the inbox', no_consent: 'Customer said keep it private',
@@ -68,7 +68,6 @@ export default {
             + (r.reply ? `<div style="margin-top:6px;opacity:.8"><small>Reply:</small> <span dir="auto">${C.esc(r.reply)}</span></div>` : '') },
           { label: 'Info', hideMobile: true, html: (r) => [
             r.verified ? C.status('Verified purchase', 'ok') : C.status('Not verified', 'info'),
-            r.source === 'email' ? C.status('E-mail form', 'info') : '',
             r.complaint ? C.status('bad_review', 'bad') : '',
             r.hidden_reason ? `<div><small>${C.esc(WHY[r.hidden_reason] || r.hidden_reason)}</small></div>` : '',
             r.status === 'published' ? `<div><small>${r.synced_at ? 'On the store ' + C.esc(C.date(r.synced_at)) : 'Going to the store (within 2 minutes)'}</small></div>` : '',
@@ -111,7 +110,7 @@ export default {
             { label: 'Delivered', hideMobile: true, html: (r) => C.esc(C.date(r.delivered_at)) },
             { label: 'Message', html: (r) => (r.status === 'sent' ? C.status('Sent ' + C.date(r.sent_at), 'ok')
               : r.status === 'skipped' ? C.status('Not sent', 'info') + ` <small>${C.esc(SKIP[r.skip_reason] || r.skip_reason || '')}</small>`
-              : r.status === 'failed' ? C.status('Failed: review link goes by e-mail', 'bad') : C.status('Waiting', 'wait')) },
+              : r.status === 'failed' ? C.status('Failed', 'bad') : C.status('Waiting', 'wait')) },
             { label: 'Answer', html: (r) => (r.answer === 'ok' ? C.status('كله تمام', 'ok') : r.answer === 'problem' ? C.status('في مشكلة', 'bad') : '') },
             { label: 'Step', hideMobile: true, html: (r) => (r.status === 'sent' ? C.esc(STATE[r.state] || r.state) : '') },
           ],
