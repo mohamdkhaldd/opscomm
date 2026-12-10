@@ -1,22 +1,25 @@
-// Page "orders". S03 part: orders made in the chat, open carts, upsell, price lock, edits. S06 adds website-order confirmation later.
+// Page "orders". S03 part: orders made in the chat, open carts, upsell, price lock, edits. S06 part: website (cash on delivery) order confirmation.
 // ctx = { sb, C (components.js), user, isAdmin, modules, settings, page, state }. Use only C.* + theme.css.
 const CART = { open: ['Collecting details', 'info'], summary_sent: ['Waiting for «confirm»', 'wait'], awaiting_payment: ['Waiting for online payment', 'wait'] };
+const S06 = { pending: ['Waiting to send', 'wait'], sending: ['Sending', 'wait'], sent: ['Waiting for answer', 'wait'], reminded: ['Waiting for answer', 'wait'], call_queue: ['On call list', 'wait'], no_answer: ['No answer', 'bad'], confirmed: ['Confirmed', 'ok'], cancelled: ['Cancelled before pickup', 'bad'], needs_bosta_edit: ['Edit in Bosta', 'wait'], bosta_edited: ['Confirmed (Bosta edited)', 'ok'], confirmed_in_chat: ['Confirmed in chat', 'ok'], skipped: ['Skipped', 'info'] };
 const ORD = { new: ['New', 'info'], shipped: ['Shipped', 'ok'], delivered: ['Delivered', 'ok'], returned: ['Returned', 'bad'], cancelled: ['Cancelled', 'bad'] };
 export default {
   async render(el, ctx) {
     const { sb, C, page } = ctx;
-    const head = (x = '') => C.pageHead(page.title, 'Orders made in WhatsApp, Messenger and Instagram (S03), and carts still open.', '<button class="btn" id="rf">Refresh</button>', page.group) + x;
+    const head = (x = '') => C.pageHead(page.title, 'Website orders confirmed on WhatsApp (S06), orders made in the chat (S03), and carts still open.', '<button class="btn" id="rf">Refresh</button>', page.group) + x;
     const wire = () => { const b = el.querySelector('#rf'); if (b) b.onclick = () => this.render(el, ctx); };
     el.innerHTML = head(C.loading()); wire();
     const since = new Date(Date.now() - 30 * 864e5).toISOString();
-    const [ord, carts, edits] = await Promise.all([
+    const [ord, carts, edits, s6] = await Promise.all([
       sb.from('s03_chat_orders').select('*').gte('created_at', since).order('created_at', { ascending: false }).limit(300),
       sb.from('s03_carts').select('conversation_id,channel,name,governorate,status,summary_total,upsell_offered,upsell_accepted,updated_at,items,payment_method')
         .in('status', ['open', 'summary_sent', 'awaiting_payment']).eq('is_test', false).gte('updated_at', since).order('updated_at', { ascending: false }).limit(100),
       sb.from('s03_order_edits').select('shopify_order_name,kind,ok,created_at').gte('created_at', since).order('created_at', { ascending: false }).limit(50),
+      sb.from('v_s06_orders').select('*').eq('dry', false).gte('created_at', since).order('created_at', { ascending: false }).limit(300),
     ]);
-    const bad = [ord, carts, edits].find((r) => r.error);
+    const bad = [ord, carts, edits, s6].find((r) => r.error);
     if (bad) { el.innerHTML = head(C.errorBox('Could not load chat orders', bad.error.message)); wire(); return; }
+    const S6 = s6.data;
     const O = ord.data.filter((o) => o.status !== 'cancelled');
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const sum = (a, k) => a.reduce((s, x) => s + Number(x[k] || 0), 0);
@@ -70,7 +73,24 @@ export default {
           { label: 'Result', html: (e) => C.status(e.ok ? 'Done' : 'Sent to staff', e.ok ? 'ok' : 'wait') },
         ],
       }), 'After the order is handed to shipping, changes go to staff.')
-      + C.panel('Website orders', C.building('S06'), ''),
+      + C.panel('Website orders: confirmation (S06)', C.kpis([
+        { label: 'Pending confirmation', value: C.num(S6.filter((o) => ['pending', 'sending', 'sent', 'reminded', 'call_queue'].includes(o.state)).length), tone: 'wait' },
+        { label: 'Confirmed', value: C.num(S6.filter((o) => ['confirmed', 'bosta_edited', 'confirmed_in_chat'].includes(o.state)).length), tone: 'ok' },
+        { label: 'Cancelled', value: C.num(S6.filter((o) => o.state === 'cancelled').length) },
+        { label: 'No answer', value: C.num(S6.filter((o) => o.state === 'no_answer').length), tone: S6.some((o) => o.state === 'no_answer') ? 'bad' : 'ok' },
+      ]) + C.table({
+        empty: 'No website orders yet',
+        rows: S6,
+        columns: [
+          { label: 'Order', html: (o) => `<b>${C.esc(o.order_name || '')}</b>` },
+          { label: 'Date', hideMobile: true, html: (o) => C.esc(C.date(o.created_at)) },
+          { label: 'Customer', html: (o) => `<span dir="auto">${C.esc(o.customer_name || '')}</span>` },
+          { label: 'Governorate', hideMobile: true, html: (o) => `<span dir="auto">${C.esc(o.governorate || '')}</span>` },
+          { label: 'Status', html: (o) => C.status(...(S06[o.state] || [o.state, 'info'])) },
+          { label: 'Note', hideMobile: true, html: (o) => `<span dir="auto">${C.esc(o.cancel_reason || o.call_reason || (o.bosta_edit_open ? 'Bosta edit needed' : '') || o.send_error || '')}</span>` },
+          { label: 'Total', num: true, html: (o) => C.money(o.total) },
+        ],
+      }), 'Every cash-on-delivery website order is confirmed on WhatsApp before pickup. Staff list: Google Sheet «OpsComm - Pre-Pickup List».'),
     );
     wire();
   },
