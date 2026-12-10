@@ -1,7 +1,154 @@
-// Page "retention": filled by S12 & S09. Replace this file; keep the shape: export default { async render(el, ctx) }.
+// Page "retention" (S12, S09 later): repurchase reminders, winback codes, broadcasts, referral codes.
+// Rules (n8n + Supabase): max 1 marketing message a week (outreach_allowed) and 1 per customer every 30 days (S12 setting),
+// 12:00-21:00 only, never to opted-out / refusers / open order or complaint, monthly budget, «وقف العروض» in every message.
 // ctx = { sb, C (components.js), user, isAdmin, modules, settings, page, state }. Use only C.* + theme.css.
+const FLOW = { repurchase: 'Repurchase reminder', winback: 'Winback (discount code)', broadcast: 'Broadcast', referral: 'Referral code', referral_reward: 'Referral reward' };
+const SEG = { at_risk: 'At risk', lost: 'Lost', repeat: 'Repeat', new: 'New', all: 'Everyone' };
+const SKIP = { opted_out: 'said stop', opted_out_s11: 'said stop (S11)', refuser: 'refuses deliveries', low_spend: 'spent 300 EGP or less',
+  no_delivered_order: 'no delivered order', lost_too_long: 'no order for over a year', no_reply_stop: '2 messages, no reply',
+  out_of_stock: 'waiting for stock', out_of_stock_long: 'out of stock too long', customer_not_found: 'customer missing' };
+const CAMP = { scheduled: ['Scheduled', 'wait'], running: ['Sending', 'wait'], done: ['Done', 'ok'], paused_review: ['Stopped for review', 'bad'], cancelled: ['Cancelled', 'info'] };
+const st = { tab: 0 };
+
 export default {
-  async render(el, { C, page }) {
-    el.innerHTML = C.pageHead(page.title, '', '', page.group) + C.building('S12 & S09');
+  async render(el, ctx) {
+    const { sb, C, page, isAdmin } = ctx;
+    const head = (x = '') => C.pageHead(page.title,
+      'Marketing messages that bring customers back: a reminder before the product runs out, a personal discount after 60 days, broadcasts, and referral codes. Each WhatsApp message costs about 3.65 EGP.',
+      '<button class="btn" id="rf">Refresh</button>', page.group) + x;
+    const wire = () => { const b = el.querySelector('#rf'); if (b) b.onclick = () => this.render(el, ctx); };
+    el.innerHTML = head(C.loading()); wire();
+    const [month, roi, sends, camps, days, sets] = await Promise.all([
+      sb.from('v_s12_month').select('*').maybeSingle(),
+      sb.from('v_s12_roi').select('*'),
+      sb.from('v_s12_sends').select('*').limit(300),
+      sb.from('s12_campaigns').select('*').order('id', { ascending: false }).limit(50),
+      sb.from('s12_consumption_days').select('*').order('title', { ascending: true }),
+      sb.from('platform_settings').select('key,value').like('key', 's12_%'),
+    ]);
+    const bad = [month, roi, sends, camps, days, sets].find((r) => r.error);
+    if (bad) { el.innerHTML = head(C.errorBox('Could not load retention', bad.error.message)); wire(); return; }
+    const S = Object.fromEntries((sets.data || []).map((r) => [r.key, r.value]));
+    const m = month.data || {};
+    const R = roi.data || [];
+    const paused = Object.entries(m.paused || S.s12_paused || {});
+    const live = (sends.data || []).filter((r) => !r.dry);
+    const cost = Number(S.s12_msg_cost || 3.65);
+
+    const roiPanel = () => C.panel('Spend vs. return (per flow)', C.table({
+      empty: 'No messages yet',
+      rows: R,
+      columns: [
+        { label: 'Flow', html: (r) => `<b>${C.esc(FLOW[r.flow] || r.flow)}</b>` + (paused.some(([k]) => k === r.flow) ? ' ' + C.status('Paused', 'bad') : '') },
+        { label: 'Messages', num: true, key: 'messages' },
+        { label: 'Replies', num: true, hideMobile: true, key: 'replies' },
+        { label: 'Delivered orders', num: true, key: 'delivered_orders' },
+        { label: 'Control group', num: true, hideMobile: true, html: (r) => `${C.num(r.control_delivered)} / ${C.num(r.control_customers)}` },
+        { label: 'Extra orders', num: true, html: (r) => C.num(r.extra_delivered) },
+        { label: 'Spend', num: true, html: (r) => C.money(r.spend) + `<div><small>${C.money(r.msg_cost)} messages + ${C.money(r.discounts_used)} discounts</small></div>` },
+        { label: 'Return', num: true, html: (r) => C.money(r.gain) },
+        { label: 'Net', num: true, html: (r) => `<b>${C.money(r.net)}</b>` },
+        { label: 'Stop presses', num: true, hideMobile: true, key: 'opt_outs' },
+      ],
+    }), `Extra orders = delivered orders after the message minus what the control group (1 of 10 customers who get nothing, first month) did. Return = extra orders × ${C.num(S.s12_order_profit)} EGP profit per order (Settings). Stop the flows that do not pay back.`);
+
+    const campaignForm = () => {
+      if (!isAdmin) return C.panel('New broadcast', '<div class="empty">Only admins can send broadcasts.</div>');
+      const now = new Date(Date.now() + 10 * 60000); const pad = (n) => String(n).padStart(2, '0');
+      const local = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+      return C.panel('New broadcast', `<div style="display:grid;gap:10px;max-width:620px">
+        <label>Name <input class="input" id="bn" placeholder="Winter spices offer"></label>
+        <label>Segment <select class="input" id="bs">${Object.entries(SEG).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+        <label>Template <select class="input" id="bt"><option value="broadcast_generic">broadcast_generic</option></select></label>
+        <label>Message (goes after «أهلا [name]،») <textarea class="input" id="bm" rows="3" dir="auto" maxlength="500" placeholder="عروض الشتا وصلت: خصم على كل التوابل لحد آخر الأسبوع."></textarea></label>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <label>Send at <input class="input" type="datetime-local" id="bd" value="${local}"></label>
+          <label>Max messages <input class="input" type="number" id="bx" min="1" max="10000" value="20" style="max-width:140px"></label>
+        </div>
+        <div><small id="bc"></small></div>
+        <div style="display:flex;gap:8px;align-items:center"><button class="btn primary" id="bgo">Schedule broadcast</button><span id="bmsg"></span></div>
+      </div>`, 'Sent between 12:00 and 21:00 only. The system skips anyone who said stop, got a marketing message this month, has an open order or complaint, or has a repurchase reminder coming this week. Over 2% «وقف العروض» stops the broadcast for review.');
+    };
+
+    const campaignsPanel = () => C.panel('Broadcasts', C.table({
+      empty: 'No broadcasts yet',
+      rows: camps.data,
+      columns: [
+        { label: 'Name', html: (r) => `<b dir="auto">${C.esc(r.name)}</b><div><small dir="auto">${C.esc(r.message)}</small></div>` },
+        { label: 'Segment', hideMobile: true, html: (r) => C.esc(SEG[r.segment] || r.segment) },
+        { label: 'When', html: (r) => C.esc(C.date(r.scheduled_at)) },
+        { label: 'Sent / max', num: true, html: (r) => `${C.num(r.sent)} / ${C.num(r.max_count)}<div><small>${C.money(r.sent * cost)}</small></div>` },
+        { label: 'Status', html: (r) => C.status(...(CAMP[r.status] || [r.status, 'info'])) + (r.stop_reason ? `<div><small dir="auto">${C.esc(r.stop_reason)}</small></div>` : '') },
+        { label: '', html: (r) => (isAdmin && r.status === 'scheduled' ? `<button class="btn" data-cancel="${r.id}">Cancel</button>` : '') },
+      ],
+    }));
+
+    const sendsPanel = () => C.panel('Latest messages', C.table({
+      empty: 'No messages yet',
+      rows: live.slice(0, 100),
+      columns: [
+        { label: 'Date', html: (r) => C.esc(C.date(r.sent_at || r.created_at)) },
+        { label: 'Flow', html: (r) => C.esc(FLOW[r.flow] || r.flow) },
+        { label: 'Customer', hideMobile: true, html: (r) => `<span dir="auto">${C.esc(r.customer_name || '')}</span> <small>…${C.esc(r.phone_last4 || '')}</small>` },
+        { label: 'Status', html: (r) => (r.status === 'sent' ? C.status('Sent', 'ok') : r.status === 'control' ? C.status('Control group (not sent)', 'info')
+          : r.status === 'waiting' ? C.status('Waiting', 'wait') : r.status === 'failed' ? C.status('Failed', 'bad')
+          : r.status === 'skipped' ? C.status('Skipped', 'info') + ` <small>${C.esc(SKIP[r.skip_reason] || r.skip_reason || '')}</small>` : C.status(r.status, 'wait')) },
+        { label: 'Code', hideMobile: true, html: (r) => (r.code ? `<code>${C.esc(r.code)}</code>` : '') },
+        { label: 'Result', html: (r) => [r.opted_out ? C.status('Pressed stop', 'bad') : '', r.reply === 'reorder' ? C.status('اطلب تاني', 'ok') : '',
+          r.delivered_at ? C.status('Order delivered', 'ok') : r.ordered_at ? C.status('Ordered', 'wait') : ''].join(' ') },
+      ],
+    }), 'Skipped customers are not listed when the reason is temporary (hours, weekly cap, open order); they are tried again the next day.');
+
+    const daysPanel = () => C.panel('Days until a product runs out', C.table({
+      empty: 'No products',
+      rows: days.data,
+      columns: [
+        { label: 'Product', html: (r) => `<span dir="auto">${C.esc(r.title || r.product_id)}</span>` },
+        { label: 'Days', num: true, html: (r) => (isAdmin ? `<input class="input" type="number" min="1" max="365" value="${Number(r.days)}" data-days="${r.product_id}" style="max-width:90px">` : C.num(r.days)) },
+      ],
+    }), `The reminder goes ${C.num(S.s12_reminder_days_before)} days before this, counted from the delivery day. Change a number and press Enter.`);
+
+    const draw = () => {
+      el.innerHTML = head(
+        C.kpis([
+          { label: 'Spent this month', value: C.money(m.spent || 0), hero: true, note: `of ${C.money(m.budget || S.s12_monthly_budget)} budget (incl. VAT)` },
+          { label: 'Messages this month', value: C.num(m.sent || 0), note: `${C.num(m.skipped || 0)} skipped` },
+          { label: 'Said stop (all time)', value: C.num(m.opted_out_total || 0), tone: 'wait', note: `${C.num(m.opt_outs || 0)} this month` },
+          { label: 'Mode', value: S.s12_test_only ? 'Test numbers only' : 'Live', tone: S.s12_test_only ? 'wait' : 'ok',
+            note: paused.length ? 'Paused: ' + paused.map(([k]) => FLOW[k] || k).join(', ') : (S.s12_enabled ? 'All flows on' : 'Off') },
+        ])
+        + C.seg(['Overview', 'Broadcasts', 'Messages', 'Products'], st.tab)
+        + (st.tab === 0 ? roiPanel() + C.panel('Abandoned carts (S09)', C.notBuilt(14, 'S09')) : '')
+        + (st.tab === 1 ? campaignForm() + campaignsPanel() : '')
+        + (st.tab === 2 ? sendsPanel() : '')
+        + (st.tab === 3 ? daysPanel() : ''),
+      );
+      wire();
+      el.querySelectorAll('[data-seg]').forEach((b) => { b.onclick = () => { st.tab = Number(b.dataset.seg); draw(); }; });
+      const est = () => { const n = Number(el.querySelector('#bx')?.value || 0); const c = el.querySelector('#bc'); if (c) c.textContent = `At most ${n} messages ≈ ${C.money(n * cost)}`; };
+      const bx = el.querySelector('#bx'); if (bx) { bx.oninput = est; est(); }
+      const go = el.querySelector('#bgo');
+      if (go) go.onclick = async () => {
+        const msg = el.querySelector('#bmsg');
+        const row = { name: el.querySelector('#bn').value.trim(), segment: el.querySelector('#bs').value, template_name: el.querySelector('#bt').value,
+          message: el.querySelector('#bm').value.replace(/\s*\n+\s*/g, ' ').trim(), scheduled_at: new Date(el.querySelector('#bd').value).toISOString(),
+          max_count: Number(el.querySelector('#bx').value) };
+        if (!row.name || !row.message || !(row.max_count > 0)) { msg.textContent = 'Name, message and max messages are needed.'; return; }
+        const { error } = await sb.from('s12_campaigns').insert(row);
+        if (error) { msg.textContent = 'Could not save: ' + error.message; return; }
+        this.render(el, ctx);
+      };
+      el.querySelectorAll('[data-cancel]').forEach((b) => { b.onclick = async () => {
+        const { error } = await sb.from('s12_campaigns').update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', Number(b.dataset.cancel));
+        if (error) { C.modal('Could not cancel', `<p>${C.esc(error.message)}</p>`); return; }
+        this.render(el, ctx);
+      }; });
+      el.querySelectorAll('[data-days]').forEach((i) => { i.onchange = async () => {
+        const v = Number(i.value); if (!(v >= 1 && v <= 365)) return;
+        const { error } = await sb.from('s12_consumption_days').update({ days: v, updated_at: new Date().toISOString() }).eq('product_id', Number(i.dataset.days));
+        i.style.outline = error ? '2px solid var(--bad, #c33)' : '2px solid var(--ok, #3a3)';
+      }; });
+    };
+    draw();
   },
 };
