@@ -90,7 +90,7 @@ export default {
           { label: 'Note', hideMobile: true, html: (o) => `<span dir="auto">${C.esc(o.cancel_reason || o.call_reason || (o.bosta_edit_open ? 'Bosta edit needed' : '') || o.send_error || '')}</span>` },
           { label: 'Total', num: true, html: (o) => C.money(o.total) },
         ],
-      }), 'Every cash-on-delivery website order is confirmed on WhatsApp before pickup. Staff list: Google Sheet «OpsComm - Pre-Pickup List».'),
+      }), 'Every cash-on-delivery website order is confirmed on WhatsApp before pickup.'),
     );
     wire();
   },
