@@ -18,15 +18,16 @@ export default {
       '<button class="btn" id="rf">Refresh</button>', page.group) + x;
     const wire = () => { const b = el.querySelector('#rf'); if (b) b.onclick = () => this.render(el, ctx); };
     el.innerHTML = head(C.loading()); wire();
-    const [month, roi, sends, camps, days, sets] = await Promise.all([
+    const [month, roi, sends, camps, days, sets, fship] = await Promise.all([
       sb.from('v_s12_month').select('*').maybeSingle(),
       sb.from('v_s12_roi').select('*'),
       sb.from('v_s12_sends').select('*').limit(300),
       sb.from('s12_campaigns').select('*').order('id', { ascending: false }).limit(50),
       sb.from('s12_consumption_days').select('*').order('title', { ascending: true }),
       sb.from('platform_settings').select('key,value').like('key', 's12_%'),
+      sb.from('v_s12_free_shipping').select('*'),
     ]);
-    const bad = [month, roi, sends, camps, days, sets].find((r) => r.error);
+    const bad = [month, roi, sends, camps, days, sets, fship].find((r) => r.error);
     if (bad) { el.innerHTML = head(C.errorBox('Could not load retention', bad.error.message)); wire(); return; }
     const S = Object.fromEntries((sets.data || []).map((r) => [r.key, r.value]));
     const m = month.data || {};
@@ -51,6 +52,25 @@ export default {
         { label: 'Stop presses', num: true, hideMobile: true, key: 'opt_outs' },
       ],
     }), `Extra orders = delivered orders after the message minus what the control group (1 of 10 customers who get nothing, first month) did. Return = extra orders × ${C.num(S.s12_order_profit)} EGP profit per order (Settings). Stop the flows that do not pay back.`);
+
+    const shipPanel = () => C.panel('Orders from retention messages: free shipping', C.table({
+      empty: 'No orders from retention messages yet',
+      rows: fship.data,
+      columns: [
+        { label: 'Flow', html: (r) => C.esc(FLOW[r.flow] || r.flow) },
+        { label: 'Orders', num: true, key: 'orders' },
+        { label: 'Free shipping', num: true, key: 'free_ship_orders' },
+        { label: 'Shipping we paid', num: true, html: (r) => C.money(r.free_ship_cost) },
+        { label: 'Avg basket (before discount)', num: true, hideMobile: true, html: (r) => C.money(r.avg_basket_before_discount) },
+      ],
+    }), `Free shipping starts at 999 EGP after the discount. Shipping we paid uses ${C.num(S.s12_avg_shipping_cost)} EGP per order (Settings).`);
+
+    const offersPanel = () => C.panel('Change or stop an offer', `<ul style="margin:0;padding-inline-start:18px;line-height:1.8">
+      <li>Discount on the reminder: Settings → S12 → first message discount (%). 0 = reminder with no discount.</li>
+      <li>Winback: Settings → S12 → winback discount (%). 0 = winback off. Days without an order: winback after days.</li>
+      <li>Code length: code valid days. Chat orders get the same code: «apply the code to chat orders too».</li>
+      <li>Pause one flow: Settings → S12 → flows paused for review, e.g. {"winback": "paused"}. Everything off: retention messages on.</li>
+      <li>A one-time offer to a segment: the Broadcasts tab.</li></ul>`);
 
     const campaignForm = () => {
       if (!isAdmin) return C.panel('New broadcast', '<div class="empty">Only admins can send broadcasts.</div>');
@@ -118,7 +138,7 @@ export default {
             note: paused.length ? 'Paused: ' + paused.map(([k]) => FLOW[k] || k).join(', ') : (S.s12_enabled ? 'All flows on' : 'Off') },
         ])
         + C.seg(['Overview', 'Broadcasts', 'Messages', 'Products'], st.tab)
-        + (st.tab === 0 ? roiPanel() + C.panel('Abandoned carts (S09)', C.notBuilt(14, 'S09')) : '')
+        + (st.tab === 0 ? roiPanel() + shipPanel() + offersPanel() + C.panel('Abandoned carts (S09)', C.notBuilt(14, 'S09')) : '')
         + (st.tab === 1 ? campaignForm() + campaignsPanel() : '')
         + (st.tab === 2 ? sendsPanel() : '')
         + (st.tab === 3 ? daysPanel() : ''),
