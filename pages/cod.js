@@ -50,7 +50,11 @@ export default {
         sb.from('s18_cash_cycles').select('*').order('transfer_date', { ascending: false, nullsFirst: false }).limit(200).then((r) => { if (r.error) throw r.error; return r.data; }),
         sb.from('v_s18_at_bosta').select('*').single().then((r) => { if (r.error) throw r.error; return r.data; }),
         sb.from('v_s18_transfer_days').select('*').limit(12).then((r) => { if (r.error) throw r.error; return r.data; }),
-        fetchAll(() => sb.from('v_s18_order_payments').select('delivered_at,package_size,packaging').not('delivered_at', 'is', null).gte('delivered_at', monthStart(prevMonth()).toISOString())),
+        fetchAll(() => {
+          let q = sb.from('v_s18_order_payments').select('delivered_at,package_size,packaging').not('delivered_at', 'is', null);
+          const lo = st.cycle ? monthStart(prevMonth()) : (st.from ? new Date(Math.min(monthStart(st.from), monthStart(prevMonth()))) : null);
+          return lo ? q.gte('delivered_at', lo.toISOString()) : q;
+        }),
         sb.from('s18_packaging_prices').select('*').order('price').then((r) => { if (r.error) throw r.error; return r.data; }),
       ]);
     } catch (e) { el.innerHTML = head(C.errorBox('Could not load the cash cycle', e.message || String(e))); wire(); return; }
