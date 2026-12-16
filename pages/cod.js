@@ -85,7 +85,7 @@ export default {
     const money0 = (n) => (n === null || n === undefined ? '—' : C.num(Math.round(Number(n))));
     const dim = (t) => `<span style="opacity:.55">${t}</span>`;
 
-    const upload = C.panel('Upload the Bosta sheet', `<div class="set-row" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+    const upload = C.panel('Upload the Bosta sheet', `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
         <label>Sheet (.xlsx)<br><input class="input" type="file" id="up-file" accept=".xlsx"></label>
         <label>Bank transfer (EGP)<br><input class="input" type="number" step="0.01" id="up-bank" placeholder="Amount that reached the bank" style="max-width:220px"></label>
         <label>Transfer date<br><input class="input" type="date" id="up-date" style="max-width:170px"></label>
@@ -186,9 +186,9 @@ export default {
       { label: st.cycle ? 'Selected months' : `${st.from || 'All'} to ${st.to || 'now'}`, value: C.money(cost(inRng)), note: bySize || 'no orders' },
     ]);
     const priceForm = `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:12px">${packPrices.map((x) => `<label>${C.esc(SZ[x.size] || x.label)} box (EGP)<br><input class="input" type="number" step="0.01" min="0" data-pack="${C.esc(x.size)}" value="${Number(x.price)}" style="max-width:130px"${ctx.isAdmin ? '' : ' disabled'}></label>`).join('')}${ctx.isAdmin ? '<button class="btn" id="pack-save">Save prices</button>' : ''}<span id="pack-msg" class="sub"></span></div>`;
-    const packPanel = C.panel('Packaging', `<div class="sub">Price you pay Bosta for each box size. Every order costs the price of its box (the size Bosta bills), cash and card orders alike. It is taken off that order's profit.</div>${packSpend}${priceForm}`, 'Same prices on both pages');
+    const packPanel = C.panel('Packaging', `<div class="sub">Price you pay Bosta for each box size. Every order costs the price of its box (the size Bosta bills), cash and card orders alike. It is taken off that order's profit.</div><div style="margin-top:12px">${packSpend}</div>${priceForm}`, 'Same prices on both pages');
 
-    el.innerHTML = head(upload + kp + C.panel('Every order: how it was paid and what is left', filters + tbl) + issuePanel + cyclePanel + packPanel);
+    el.innerHTML = head(upload + `<div style="margin-top:var(--gap)">${kp}</div>` + C.panel('Every order: how it was paid and what is left', filters + tbl) + issuePanel + cyclePanel + packPanel);
     wire();
 
     // period / filters
