@@ -18,7 +18,7 @@ export default {
       '<button class="btn" id="rf">Refresh</button>', page.group) + x;
     const wire = () => { const b = el.querySelector('#rf'); if (b) b.onclick = () => this.render(el, ctx); };
     el.innerHTML = head(C.loading()); wire();
-    const [month, roi, sends, camps, days, sets, fship, cm, cl, cc, cs, co] = await Promise.all([
+    const [month, roi, sends, camps, days, sets, fship, cm, cl, cc, cs, co, ab] = await Promise.all([
       sb.from('v_s12_month').select('*').maybeSingle(),
       sb.from('v_s12_roi').select('*'),
       sb.from('v_s12_sends').select('*').limit(300),
@@ -31,8 +31,9 @@ export default {
       sb.from('v_s09_carts').select('*').order('id', { ascending: false }).limit(200),
       sb.from('v_s09_skips').select('*'),
       sb.from('v_s09_orders').select('*').limit(200),
+      sb.from('v_s09_ab').select('*'),
     ]);
-    const bad = [month, roi, sends, camps, days, sets, fship, cm, cl, cc, cs, co].find((r) => r.error);
+    const bad = [month, roi, sends, camps, days, sets, fship, cm, cl, cc, cs, co, ab].find((r) => r.error);
     if (bad) { el.innerHTML = head(C.errorBox('Could not load retention', bad.error.message)); wire(); return; }
     const S = Object.fromEntries((sets.data || []).map((r) => [r.key, r.value]));
     const m = month.data || {};
@@ -144,6 +145,13 @@ export default {
         { label: 'Total', num: true, html: (r) => C.money(r.total) },
         { label: 'Status', html: (r) => (r.delivered_at ? C.status('Delivered', 'ok') : C.status(r.status || 'new', 'wait')) },
       ] });
+      const abRows = ab.data || [];
+      const abPanel = C.panel('A/B test: which message works better', C.table({ empty: 'Off. Turn on in Settings → S09 (A/B test)', rows: abRows, columns: [
+        { label: 'Message', html: (r) => (r.variant === 'B' ? '<b>B</b> names the product' : '<b>A</b> generic question') },
+        { label: 'Sent', num: true, key: 'sent' }, { label: 'Replies', num: true, html: (r) => `${C.num(r.replies)} (${Number(r.reply_pct || 0).toFixed(1)}%)` },
+        { label: 'Ordered', num: true, key: 'ordered' }, { label: 'Delivered', num: true, html: (r) => `${C.num(r.delivered)} (${Number(r.delivered_pct || 0).toFixed(1)}%)` },
+        { label: 'Verdict', html: (r) => (r.sent < r.min_sends ? C.status('Too early', 'wait') : C.status('Enough sends', 'ok')) } ] }),
+        'Carts are split 50/50 by phone number. Wait until each message has enough sends before you pick one: small numbers are luck, not a result. The control group still gets nothing.');
       const kp = C.kpis([
         { label: 'Orders from abandoned carts', value: C.num((co.data || []).length), hero: true, note: `${C.num(l.t_delivered || 0)} delivered` },
         { label: 'Cart messages', value: C.num(l.sent || 0), note: `${C.num(l.replies || 0)} replies, ${C.num(k.control || 0)} in control group` },
@@ -162,7 +170,7 @@ export default {
           : r.status === 'skipped' ? C.status('Skipped', 'info') + ` <small>${C.esc(CSKIP[r.skip_reason] || r.skip_reason || '')}</small>` : C.status(r.status, 'wait')) },
         { label: 'Result', html: (r) => [r.opted_out ? C.status('Pressed stop', 'bad') : '', r.reply ? C.status(r.reply, 'ok') : '', r.delivered_at ? C.status('Order delivered', 'ok') : r.ordered_at ? C.status('Ordered', 'wait') : ''].join(' ') },
       ] });
-      return kp + C.panel('Orders from abandoned carts', ord) + C.panel('Carts', list, 'The message asks what stopped the customer. It is not a sale pitch. Order profit and message cost come from Settings (S09).') + C.panel('Skipped carts', skips);
+      return kp + abPanel + C.panel('Orders from abandoned carts', ord) + C.panel('Carts', list, 'The message asks what stopped the customer. It is not a sale pitch. Order profit and message cost come from Settings (S09).') + C.panel('Skipped carts', skips);
     };
 
     const draw = () => {
