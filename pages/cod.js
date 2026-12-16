@@ -1,7 +1,184 @@
-// Page "cod": filled by S18. Replace this file; keep the shape: export default { async render(el, ctx) }.
+// Page "cod" (S18): Bosta cash cycle. Upload the Bosta sheet, see how every order was paid and how much of it is yours, open differences.
 // ctx = { sb, C (components.js), user, isAdmin, modules, settings, page, state }. Use only C.* + theme.css.
+const XLSX_URL = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/xlsx.mjs';
+const PAY = { cod_cash: 'Cash to courier', bosta_card: 'Card at the door', site_prepaid: 'Paid on site', mixed: 'Cash + card at door' };
+const STATE = {
+  at_bosta: ['At Bosta', 'wait'], in_sheet: ['In sheet, not transferred', 'info'], in_bank: ['Transferred to bank', 'ok'],
+  at_gateway: ['At payment gateway', 'info'], returned: ['Returned', 'bad'], not_delivered: ['Not delivered yet', 'info'],
+};
+const ISSUE = {
+  not_in_sheet: 'Delivered, not in any sheet', short_collection: 'Collected less than the order', fee_over_rate: 'Shipping fee above contract',
+  duplicate_in_sheets: 'In more than one sheet', no_payment: 'Delivered, no money', prepaid_collected: 'Paid on site, Bosta collected again',
+  bank_mismatch: 'Bank transfer differs from sheet', net_mismatch: 'Net does not add up', unknown_order: 'Order not in our store',
+};
+const PERIOD = [['7 days', 7], ['30 days', 30], ['90 days', 90], ['All', 0]];
+const PAGE = 100;
+const sum = (rows, k) => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
+
+async function fetchAll(q) {
+  const out = [];
+  for (let from = 0; from < 20000; from += 1000) {
+    const { data, error } = await q().range(from, from + 999);
+    if (error) throw error;
+    out.push(...data);
+    if (data.length < 1000) break;
+  }
+  return out;
+}
+
 export default {
-  async render(el, { C, page }) {
-    el.innerHTML = C.pageHead(page.title, '', '', page.group) + C.building('S18');
+  async render(el, ctx) {
+    const { sb, C, page, user } = ctx;
+    const st = (ctx.state.cod ||= { period: 1, method: '', state: '', ad: '', q: '', shown: PAGE });
+    const head = (x = '') => C.pageHead(page.title, 'How every Bosta order was paid, where the money is now, and what does not match.',
+      '<button class="btn" id="rf">Refresh</button>', page.group) + x;
+    const wire = () => { const b = el.querySelector('#rf'); if (b) b.onclick = () => this.render(el, ctx); };
+    el.innerHTML = head(C.loading()); wire();
+
+    const since = PERIOD[st.period][1] ? new Date(Date.now() - PERIOD[st.period][1] * 864e5).toISOString() : null;
+    let rows, issues, cycles, atb, days;
+    try {
+      [rows, issues, cycles, atb, days] = await Promise.all([
+        fetchAll(() => { let q = sb.from('v_s18_order_payments').select('*').order('delivered_at', { ascending: false, nullsFirst: false }); return since ? q.gte('delivered_at', since) : q; }),
+        sb.from('v_s18_open_issues').select('*').limit(300).then((r) => { if (r.error) throw r.error; return r.data; }),
+        sb.from('s18_cash_cycles').select('*').order('imported_at', { ascending: false }).limit(20).then((r) => { if (r.error) throw r.error; return r.data; }),
+        sb.from('v_s18_at_bosta').select('*').single().then((r) => { if (r.error) throw r.error; return r.data; }),
+        sb.from('v_s18_transfer_days').select('*').limit(12).then((r) => { if (r.error) throw r.error; return r.data; }),
+      ]);
+    } catch (e) { el.innerHTML = head(C.errorBox('Could not load the cash cycle', e.message || String(e))); wire(); return; }
+
+    const delivered = rows.filter((r) => r.money_state !== 'not_delivered');
+    const noAd = delivered.filter((r) => !r.ad_known && r.profit !== null).length;
+    const avgDays = days.length ? (days.reduce((a, d) => a + Number(d.avg_days || 0) * d.shipments, 0) / days.reduce((a, d) => a + d.shipments, 0)) : null;
+    const ads = [...new Set(rows.map((r) => r.ad_name).filter(Boolean))].sort();
+    const sel = (id, opts, cur, all) => `<select class="input" id="${id}" style="max-width:200px"><option value="">${C.esc(all)}</option>${opts.map(([v, l]) => `<option value="${C.esc(v)}"${v === cur ? ' selected' : ''}>${C.esc(l)}</option>`).join('')}</select>`;
+
+    const view = rows.filter((r) => (!st.method || r.payment_method === st.method) && (!st.state || r.money_state === st.state)
+      && (!st.ad || r.ad_name === st.ad) && (!st.q || String(r.order_name).toLowerCase().includes(st.q.toLowerCase())));
+    const money0 = (n) => (n === null || n === undefined ? '—' : C.num(Math.round(Number(n))));
+    const dim = (t) => `<span style="opacity:.55">${t}</span>`;
+
+    const upload = C.panel('Upload the Bosta sheet', `<div class="set-row" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+        <label>Sheet (.xlsx)<br><input class="input" type="file" id="up-file" accept=".xlsx"></label>
+        <label>Bank transfer (EGP)<br><input class="input" type="number" step="0.01" id="up-bank" placeholder="Amount that reached the bank" style="max-width:220px"></label>
+        <label>Transfer date<br><input class="input" type="date" id="up-date" style="max-width:170px"></label>
+        <button class="btn" id="up-go">Import</button></div>
+        <div id="up-msg" class="sub" style="margin-top:8px"></div>`,
+      'Same file again replaces its earlier import.');
+
+    const kp = C.kpis([
+      { label: 'Cash to courier', value: C.money(sum(delivered, 'amount_cash')), note: 'collected by Bosta in cash' },
+      { label: 'Card at the door', value: C.money(sum(delivered, 'amount_card_at_door')), note: 'collected by Bosta, paid by card' },
+      { label: 'Paid on site', value: C.money(sum(delivered, 'amount_prepaid_site')), note: 'came through the payment gateway' },
+      { label: 'Bosta fees', value: C.money(sum(delivered, 'bosta_fees')), note: 'shipping + VAT, incl. credits' },
+      { label: 'Gateway fees', value: C.money(sum(delivered, 'gateway_fees')) },
+      { label: 'Ad spend', value: C.money(sum(delivered.filter((r) => r.ad_known), 'ad_cost')), note: `${noAd} orders with no known ad` },
+      { label: 'Net received', value: C.money(sum(delivered.filter((r) => r.net !== null), 'net')), tone: 'ok', note: 'after Bosta and gateway fees' },
+      { label: 'Profit', value: C.money(sum(delivered.filter((r) => r.profit !== null), 'profit')), hero: true, note: 'after product, packaging and ads' },
+      { label: 'Still at Bosta', value: C.money(atb.amount), tone: atb.orders ? 'wait' : 'ok', note: `${atb.orders} delivered orders${atb.oldest_days ? `, oldest ${atb.oldest_days} days` : ''}` },
+      { label: 'Delivery to transfer', value: avgDays === null ? '—' : avgDays.toFixed(1), unit: avgDays === null ? '' : ' days', note: 'average, last 12 transfers' },
+    ]);
+
+    const filters = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px">${C.seg(PERIOD.map((p) => p[0]), st.period)}
+        ${sel('f-m', Object.entries(PAY), st.method, 'All payment methods')}${sel('f-s', Object.entries(STATE).map(([k, v]) => [k, v[0]]), st.state, 'All money states')}
+        ${sel('f-a', ads.map((a) => [a, a]), st.ad, 'All ads')}<input class="input" id="f-q" type="search" placeholder="Order #" value="${C.esc(st.q)}" style="max-width:130px"></div>`;
+
+    const tbl = C.table({
+      empty: 'No orders for this filter',
+      rows: view.slice(0, st.shown),
+      columns: [
+        { label: 'Order', html: (r) => `<b>${C.esc(r.order_name)}</b>` },
+        { label: 'Delivered', hideMobile: true, html: (r) => C.esc(r.delivered_at ? C.date(r.delivered_at, false) : '—') },
+        { label: 'Paid how', html: (r) => C.esc(PAY[r.payment_method] || r.payment_method) },
+        { label: 'Cash', num: true, html: (r) => money0(r.amount_cash) },
+        { label: 'Card at door', num: true, hideMobile: true, html: (r) => money0(r.amount_card_at_door) },
+        { label: 'Paid on site', num: true, hideMobile: true, html: (r) => money0(r.amount_prepaid_site) },
+        { label: 'Product cost', num: true, hideMobile: true, html: (r) => money0(r.product_cost) },
+        { label: 'Packaging', num: true, hideMobile: true, html: (r) => money0(r.packaging) },
+        { label: 'Bosta fees', num: true, hideMobile: true, html: (r) => money0(r.bosta_fees) },
+        { label: 'Gateway fees', num: true, hideMobile: true, html: (r) => money0(r.gateway_fees) },
+        { label: 'Ad', num: true, hideMobile: true, html: (r) => r.ad_known
+            ? `<span dir="auto">${C.esc(r.ad_name || '')}</span><br>${money0(r.ad_cost)}`
+            : `${dim('Unknown')}<br>${dim(money0(r.ad_week_avg) + ' avg')}` },
+        { label: 'Return loss', num: true, hideMobile: true, html: (r) => (r.return_loss ? money0(r.return_loss) : '—') },
+        { label: 'Net', num: true, html: (r) => money0(r.net) },
+        { label: 'Profit', num: true, html: (r) => (r.profit === null ? '—' : `<b class="${r.profit < 0 ? 'tone-bad' : ''}">${money0(r.profit)}</b>${r.profit_basis === 'without_ad' && r.ad_known === false ? `<br>${dim('without ad')}` : ''}`) },
+        { label: 'Money', html: (r) => C.status(...(STATE[r.money_state] || [r.money_state, 'info'])) },
+        { label: 'Transfer', hideMobile: true, html: (r) => C.esc(r.transfer_date ? C.date(r.transfer_date, false) : '—') },
+        { label: 'Issue', hideMobile: true, html: (r) => (r.issue ? C.status(r.issue.split(', ').map((t) => ISSUE[t] || t).join(', '), 'bad') : '') },
+      ],
+    }) + (view.length > st.shown ? `<div style="margin-top:10px"><button class="btn" id="more">Show more (${view.length - st.shown} left)</button></div>` : '');
+
+    const issuePanel = C.panel(`Open differences (${issues.length})`, C.table({
+      empty: 'No open differences',
+      rows: issues,
+      columns: [
+        { label: 'Order', html: (i) => `<b>${C.esc(i.order_name)}</b>` },
+        { label: 'What', html: (i) => C.status(ISSUE[i.type] || i.type, 'bad') },
+        { label: 'Expected', num: true, html: (i) => money0(i.expected) },
+        { label: 'Actual', num: true, html: (i) => money0(i.actual) },
+        { label: 'Difference', num: true, html: (i) => `<b class="${Number(i.diff) < 0 ? 'tone-bad' : ''}">${money0(i.diff)}</b>` },
+        { label: 'Note', hideMobile: true, html: (i) => `<span dir="auto">${C.esc(i.note || '')}</span>` },
+        { label: '', html: (i) => `<button class="btn" data-resolve="${i.id}">Resolved</button>` },
+      ],
+    }), 'Check with Bosta, then mark resolved.');
+
+    const cyclePanel = C.panel('Imported sheets', C.table({
+      empty: 'No sheet imported yet',
+      rows: cycles,
+      columns: [
+        { label: 'File', html: (c) => `<b>${C.esc(c.file_name)}</b>` },
+        { label: 'Transfer', html: (c) => C.esc(c.transfer_date || '—') },
+        { label: 'Rows', num: true, key: 'rows_count' },
+        { label: 'COD', num: true, hideMobile: true, html: (c) => money0(c.total_cod) },
+        { label: 'Card at door', num: true, hideMobile: true, html: (c) => money0(c.total_online) },
+        { label: 'Fees', num: true, hideMobile: true, html: (c) => money0(c.total_fees) },
+        { label: 'Credits used', num: true, hideMobile: true, html: (c) => money0(c.bosta_credits) },
+        { label: 'Expected', num: true, html: (c) => money0(c.net_expected) },
+        { label: 'Bank', num: true, html: (c) => money0(c.bank_amount) },
+        { label: 'Difference', num: true, html: (c) => (c.diff === null ? '—' : `<b class="${Math.abs(Number(c.diff)) > 1 ? 'tone-bad' : 'tone-ok'}">${money0(c.diff)}</b>`) },
+      ],
+    }), 'Bank = sheet total minus the transfer fee.');
+
+    el.innerHTML = head(upload + kp + C.panel('Every order: how it was paid and what is left', filters + tbl) + issuePanel + cyclePanel);
+    wire();
+
+    // period / filters
+    el.querySelectorAll('[data-seg]').forEach((b) => { b.onclick = () => { st.period = Number(b.dataset.seg); st.shown = PAGE; this.render(el, ctx); }; });
+    const bind = (id, key) => { const n = el.querySelector(id); if (n) n.onchange = () => { st[key] = n.value; st.shown = PAGE; this.render(el, ctx); }; };
+    bind('#f-m', 'method'); bind('#f-s', 'state'); bind('#f-a', 'ad');
+    const q = el.querySelector('#f-q'); if (q) q.onkeydown = (e) => { if (e.key === 'Enter') { st.q = q.value.trim(); st.shown = PAGE; this.render(el, ctx); } };
+    const more = el.querySelector('#more'); if (more) more.onclick = () => { st.shown += PAGE; this.render(el, ctx); };
+
+    // resolve a difference
+    el.querySelectorAll('[data-resolve]').forEach((b) => { b.onclick = async () => {
+      b.disabled = true;
+      const { error } = await sb.from('s18_issues').update({ status: 'resolved', resolved_at: new Date().toISOString() }).eq('id', Number(b.dataset.resolve));
+      if (error) { b.disabled = false; alert(error.message); return; }
+      this.render(el, ctx);
+    }; });
+
+    // upload: the browser reads the xlsx, the database does the matching (s18_import)
+    const go = el.querySelector('#up-go'), msg = el.querySelector('#up-msg');
+    go.onclick = async () => {
+      const f = el.querySelector('#up-file').files[0];
+      if (!f) { msg.textContent = 'Choose the Bosta .xlsx file first.'; return; }
+      go.disabled = true; msg.textContent = 'Reading the sheet…';
+      try {
+        const X = await import(XLSX_URL);
+        const wb = X.read(await f.arrayBuffer(), { type: 'array', cellDates: true });
+        const raw = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: true });
+        const data = raw.map((r) => { const o = {}; for (const [k, v] of Object.entries(r)) o[k] = v instanceof Date ? v.toISOString() : v; return o; });
+        if (!data.length || !('Order Reference' in data[0])) throw new Error('This does not look like a Bosta cash-cycle sheet (no "Order Reference" column).');
+        msg.textContent = `Matching ${data.length} rows…`;
+        const bank = el.querySelector('#up-bank').value;
+        const { data: id, error } = await sb.rpc('s18_import', { p_file_name: f.name, p_rows: data, p_bank_amount: bank === '' ? null : Number(bank),
+          p_transfer_date: el.querySelector('#up-date').value || null, p_by: user?.email || 'site' });
+        if (error) throw error;
+        ctx.state.cod = { ...st, period: 3 };
+        this.render(el, ctx);
+        return id;
+      } catch (e) { go.disabled = false; msg.innerHTML = `<span class="tone-bad">${C.esc(e.message || String(e))}</span>`; }
+    };
   },
 };
