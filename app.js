@@ -41,6 +41,7 @@ export const PAGES = [
   { slug: 'shipments', title: 'Shipments', owners: ['S07'], group: 'Operations', icon: 'truck' },
   { slug: 'returns', title: 'Returns', owners: ['S17'], group: 'Operations', icon: 'ret' },
   { slug: 'cod', title: 'COD reconciliation', owners: ['S18'], group: 'Operations', icon: 'cash' },
+  { slug: 'card-payments', title: 'Card payments', owners: ['S18'], group: 'Operations', icon: 'cash' },
   { slug: 'customers', title: 'Customers & segments', owners: ['S10'], group: 'Customers', icon: 'users' },
   { slug: 'reviews', title: 'Reviews', owners: ['S11'], group: 'Customers', icon: 'star' },
   { slug: 'retention', title: 'Retention & carts', owners: ['S12', 'S09'], group: 'Customers', icon: 'repeat' },
