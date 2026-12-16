@@ -96,11 +96,11 @@ export default {
     const kp = C.kpis([
       ...(cyc ? [] : [{ label: 'Received from Bosta', value: C.money(received.reduce((a, c) => a + Number(c.bank_amount || 0), 0)), hero: true, note: `${received.length} transfer${received.length === 1 ? '' : 's'}` }]),
       { label: 'Orders', value: C.num(delivered.length), note: `${delivered.filter((r) => r.money_state === 'returned').length} returned` },
-      { label: 'Cash to courier', value: C.money(sum(delivered, 'amount_cash')), note: 'collected in cash' },
-      { label: 'Card at the door', value: C.money(sum(delivered, 'amount_card_at_door')), note: 'card paid to courier' },
-      { label: 'Bosta fees', value: C.money(sum(delivered, 'bosta_fees')), note: 'shipping + VAT' },
+      { label: 'Cash to courier', value: C.money(cyc ? cyc.total_cod : sum(delivered, 'amount_cash')), note: cyc ? 'whole sheet' : 'collected in cash' },
+      { label: 'Card at the door', value: C.money(cyc ? cyc.total_online : sum(delivered, 'amount_card_at_door')), note: cyc ? 'whole sheet' : 'card paid to courier' },
+      { label: 'Bosta fees', value: C.money(cyc ? Number(cyc.total_fees) + Number(cyc.bosta_credits) : sum(delivered, 'bosta_fees')), note: cyc ? 'whole sheet, incl. credits' : 'shipping + VAT' },
       { label: 'Ad spend', value: C.money(sum(delivered.filter((r) => r.ad_known), 'ad_cost')), note: `${noAd} without a known ad` },
-      { label: 'Net received', value: C.money(sum(delivered.filter((r) => r.net !== null), 'net')), tone: 'ok', note: 'after Bosta fees' },
+      { label: 'Net received', value: C.money(cyc ? cyc.net_expected : sum(delivered.filter((r) => r.net !== null), 'net')), tone: 'ok', note: cyc ? 'whole sheet' : 'after Bosta fees' },
       { label: 'Profit', value: C.money(sum(delivered.filter((r) => r.profit !== null), 'profit')), note: 'after all order costs' },
       ...(cyc ? [
         { label: 'Bank transfer', value: cyc.bank_amount === null ? '—' : C.money(cyc.bank_amount), tone: cyc.diff !== null && Math.abs(Number(cyc.diff)) > 1 ? 'bad' : 'ok', note: cyc.diff === null ? 'no bank amount' : `difference ${money0(cyc.diff)}` },
