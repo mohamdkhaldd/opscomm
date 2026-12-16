@@ -14,6 +14,7 @@ const ISSUE = {
 const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 const monthStart = (m) => { const [y, mo] = m.split('-').map(Number); return new Date(y, mo - 1, 1); };
 const monthEnd = (m) => { const [y, mo] = m.split('-').map(Number); return new Date(y, mo, 1); };
+const prevMonth = () => { const d = new Date(); d.setMonth(d.getMonth() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const PAGE = 100;
 const sum = (rows, k) => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
@@ -41,14 +42,16 @@ export default {
     if (st.from && st.to && st.from > st.to) [st.from, st.to] = [st.to, st.from];
     const since = !st.cycle && st.from ? monthStart(st.from).toISOString() : null;
     const until = !st.cycle && st.to ? monthEnd(st.to).toISOString() : null;
-    let rows, issues, cycles, atb, days;
+    let rows, issues, cycles, atb, days, packRows, packPrices;
     try {
-      [rows, issues, cycles, atb, days] = await Promise.all([
+      [rows, issues, cycles, atb, days, packRows, packPrices] = await Promise.all([
         fetchAll(() => { let q = sb.from('v_s18_order_payments').select('*').order('delivered_at', { ascending: false, nullsFirst: false }); if (since) q = q.gte('delivered_at', since); if (until) q = q.lt('delivered_at', until); return q; }),
         sb.from('v_s18_open_issues').select('*').limit(300).then((r) => { if (r.error) throw r.error; return r.data; }),
         sb.from('s18_cash_cycles').select('*').order('transfer_date', { ascending: false, nullsFirst: false }).limit(200).then((r) => { if (r.error) throw r.error; return r.data; }),
         sb.from('v_s18_at_bosta').select('*').single().then((r) => { if (r.error) throw r.error; return r.data; }),
         sb.from('v_s18_transfer_days').select('*').limit(12).then((r) => { if (r.error) throw r.error; return r.data; }),
+        fetchAll(() => sb.from('v_s18_order_payments').select('delivered_at,package_size,packaging').not('delivered_at', 'is', null).gte('delivered_at', monthStart(prevMonth()).toISOString())),
+        sb.from('s18_packaging_prices').select('*').order('price').then((r) => { if (r.error) throw r.error; return r.data; }),
       ]);
     } catch (e) { el.innerHTML = head(C.errorBox('Could not load the cash cycle', e.message || String(e))); wire(); return; }
 
@@ -83,24 +86,24 @@ export default {
         <label>Bank transfer (EGP)<br><input class="input" type="number" step="0.01" id="up-bank" placeholder="Amount that reached the bank" style="max-width:220px"></label>
         <label>Transfer date<br><input class="input" type="date" id="up-date" style="max-width:170px"></label>
         <button class="btn" id="up-go">Import</button></div>
-        <div id="up-msg" class="sub"></div>`,
+        <div id="up-msg" class="sub" hidden></div>`,
       'Same file again replaces its earlier import.');
 
     const kp = C.kpis([
-      ...(cyc ? [] : [{ label: 'Received from Bosta', value: C.money(received.reduce((a, c) => a + Number(c.bank_amount || 0), 0)), hero: true, note: `${received.length} transfer${received.length === 1 ? '' : 's'} in this period` }]),
+      ...(cyc ? [] : [{ label: 'Received from Bosta', value: C.money(received.reduce((a, c) => a + Number(c.bank_amount || 0), 0)), hero: true, note: `${received.length} transfer${received.length === 1 ? '' : 's'}` }]),
       { label: 'Orders', value: C.num(delivered.length), note: `${delivered.filter((r) => r.money_state === 'returned').length} returned` },
-      { label: 'Cash to courier', value: C.money(sum(delivered, 'amount_cash')), note: 'collected by Bosta in cash' },
-      { label: 'Card at the door', value: C.money(sum(delivered, 'amount_card_at_door')), note: 'collected by Bosta, paid by card' },
-      { label: 'Bosta fees', value: C.money(sum(delivered, 'bosta_fees')), note: 'shipping + VAT, incl. credits' },
-      { label: 'Ad spend', value: C.money(sum(delivered.filter((r) => r.ad_known), 'ad_cost')), note: `${noAd} orders with no known ad` },
-      { label: 'Net received', value: C.money(sum(delivered.filter((r) => r.net !== null), 'net')), tone: 'ok', note: 'after Bosta and gateway fees' },
-      { label: 'Profit', value: C.money(sum(delivered.filter((r) => r.profit !== null), 'profit')), note: 'after product, packaging and ads' },
+      { label: 'Cash to courier', value: C.money(sum(delivered, 'amount_cash')), note: 'collected in cash' },
+      { label: 'Card at the door', value: C.money(sum(delivered, 'amount_card_at_door')), note: 'card paid to courier' },
+      { label: 'Bosta fees', value: C.money(sum(delivered, 'bosta_fees')), note: 'shipping + VAT' },
+      { label: 'Ad spend', value: C.money(sum(delivered.filter((r) => r.ad_known), 'ad_cost')), note: `${noAd} without a known ad` },
+      { label: 'Net received', value: C.money(sum(delivered.filter((r) => r.net !== null), 'net')), tone: 'ok', note: 'after Bosta fees' },
+      { label: 'Profit', value: C.money(sum(delivered.filter((r) => r.profit !== null), 'profit')), note: 'after all order costs' },
       ...(cyc ? [
-        { label: 'Bank transfer', value: cyc.bank_amount === null ? '—' : C.money(cyc.bank_amount), tone: cyc.diff !== null && Math.abs(Number(cyc.diff)) > 1 ? 'bad' : 'ok', note: cyc.diff === null ? 'no bank amount entered' : `difference ${money0(cyc.diff)} from the sheet` },
+        { label: 'Bank transfer', value: cyc.bank_amount === null ? '—' : C.money(cyc.bank_amount), tone: cyc.diff !== null && Math.abs(Number(cyc.diff)) > 1 ? 'bad' : 'ok', note: cyc.diff === null ? 'no bank amount' : `difference ${money0(cyc.diff)}` },
         { label: 'Transfer date', value: cyc.transfer_date ? C.date(cyc.transfer_date, false) : '—', note: cyc.file_name },
       ] : [
-      { label: 'Still at Bosta', value: C.money(atb.amount), tone: atb.orders ? 'wait' : 'ok', note: `${atb.orders} delivered orders${atb.oldest_days ? `, oldest ${atb.oldest_days} days` : ''}` },
-      { label: 'Delivery to transfer', value: avgDays === null ? '—' : avgDays.toFixed(1), unit: avgDays === null ? '' : ' days', note: 'average, last 12 transfers' },
+      { label: 'Still at Bosta', value: C.money(atb.amount), tone: atb.orders ? 'wait' : 'ok', note: `${atb.orders} orders${atb.oldest_days ? `, oldest ${atb.oldest_days} d` : ''}` },
+      { label: 'Delivery to transfer', value: avgDays === null ? '—' : avgDays.toFixed(1), unit: avgDays === null ? '' : ' days', note: 'avg, last 12 transfers' },
       ]),
     ]);
 
@@ -165,7 +168,23 @@ export default {
       ],
     }), 'Bank = sheet total minus the transfer fee.');
 
-    el.innerHTML = head(upload + kp + C.panel('Every order: how it was paid and what is left', filters + tbl) + issuePanel + cyclePanel);
+    const SZ = { small: 'Normal', medium: 'Large', xlarge: 'X-Large' };
+    const cost = (list) => list.reduce((a, r) => a + Number(r.packaging || 0), 0);
+    const day = (r) => new Date(r.delivered_at);
+    const now = new Date(), wk = new Date(now.getTime() - 7 * 864e5);
+    const m0 = monthStart(thisMonth()), m1 = monthStart(prevMonth());
+    const inRng = packRows.filter((r) => (!st.from || day(r) >= monthStart(st.from)) && (!st.to || day(r) < monthEnd(st.to)));
+    const bySize = Object.entries(SZ).map(([k, l]) => { const n = inRng.filter((r) => r.package_size === k).length; return n ? `${l} x ${n}` : ''; }).filter(Boolean).join(', ');
+    const packSpend = C.kpis([
+      { label: 'Last 7 days', value: C.money(cost(packRows.filter((r) => day(r) >= wk))), note: `${packRows.filter((r) => day(r) >= wk).length} boxes` },
+      { label: 'This month', value: C.money(cost(packRows.filter((r) => day(r) >= m0))), note: `${packRows.filter((r) => day(r) >= m0).length} boxes` },
+      { label: 'Last month', value: C.money(cost(packRows.filter((r) => day(r) >= m1 && day(r) < m0))), note: `${packRows.filter((r) => day(r) >= m1 && day(r) < m0).length} boxes` },
+      { label: st.cycle ? 'Selected months' : `${st.from || 'All'} to ${st.to || 'now'}`, value: C.money(cost(inRng)), note: bySize || 'no orders' },
+    ]);
+    const priceForm = `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:12px">${packPrices.map((x) => `<label>${C.esc(SZ[x.size] || x.label)} box (EGP)<br><input class="input" type="number" step="0.01" min="0" data-pack="${C.esc(x.size)}" value="${Number(x.price)}" style="max-width:130px"${ctx.isAdmin ? '' : ' disabled'}></label>`).join('')}${ctx.isAdmin ? '<button class="btn" id="pack-save">Save prices</button>' : ''}<span id="pack-msg" class="sub"></span></div>`;
+    const packPanel = C.panel('Packaging', `<div class="sub">Price you pay Bosta for each box size. Every order costs the price of its box (the size Bosta bills), cash and card orders alike. It is taken off that order's profit.</div>${packSpend}${priceForm}`, 'Same prices on both pages');
+
+    el.innerHTML = head(upload + kp + C.panel('Every order: how it was paid and what is left', filters + tbl) + issuePanel + cyclePanel + packPanel);
     wire();
 
     // period / filters
@@ -177,6 +196,16 @@ export default {
     const more = el.querySelector('#more'); if (more) more.onclick = () => { st.shown += PAGE; this.render(el, ctx); };
 
     el.querySelectorAll('[data-cycle]').forEach((b) => { b.onclick = () => { st.cycle = b.dataset.cycle; st.shown = PAGE; this.render(el, ctx); window.scrollTo({ top: 0, behavior: 'smooth' }); }; });
+
+    const ps = el.querySelector('#pack-save');
+    if (ps) ps.onclick = async () => {
+      const pm = el.querySelector('#pack-msg'); ps.disabled = true; pm.textContent = 'Saving…';
+      for (const i of el.querySelectorAll('[data-pack]')) {
+        const { error } = await sb.from('s18_packaging_prices').update({ price: Number(i.value), updated_at: new Date().toISOString() }).eq('size', i.dataset.pack);
+        if (error) { pm.innerHTML = `<span class="tone-bad">${C.esc(error.message)}</span>`; ps.disabled = false; return; }
+      }
+      this.render(el, ctx);
+    };
 
     // resolve a difference
     el.querySelectorAll('[data-resolve]').forEach((b) => { b.onclick = async () => {
@@ -190,15 +219,15 @@ export default {
     const go = el.querySelector('#up-go'), msg = el.querySelector('#up-msg');
     go.onclick = async () => {
       const f = el.querySelector('#up-file').files[0];
-      if (!f) { msg.textContent = 'Choose the Bosta .xlsx file first.'; return; }
-      go.disabled = true; msg.textContent = 'Reading the sheet…';
+      if (!f) { msg.hidden = false; msg.textContent = 'Choose the Bosta .xlsx file first.'; return; }
+      go.disabled = true; msg.hidden = false; msg.textContent = 'Reading the sheet…';
       try {
         const X = await import(XLSX_URL);
         const wb = X.read(await f.arrayBuffer(), { type: 'array', cellDates: true });
         const raw = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: true });
         const data = raw.map((r) => { const o = {}; for (const [k, v] of Object.entries(r)) o[k] = v instanceof Date ? v.toISOString() : v; return o; });
         if (!data.length || !('Order Reference' in data[0])) throw new Error('This does not look like a Bosta cash-cycle sheet (no "Order Reference" column).');
-        msg.textContent = `Matching ${data.length} rows…`;
+        msg.hidden = false; msg.textContent = `Matching ${data.length} rows…`;
         const bank = el.querySelector('#up-bank').value;
         const { data: id, error } = await sb.rpc('s18_import', { p_file_name: f.name, p_rows: data, p_bank_amount: bank === '' ? null : Number(bank),
           p_transfer_date: el.querySelector('#up-date').value || null, p_by: user?.email || 'site' });
@@ -206,7 +235,7 @@ export default {
         ctx.state.cod = { ...st, from: '', to: '', cycle: '' };
         this.render(el, ctx);
         return id;
-      } catch (e) { go.disabled = false; msg.innerHTML = `<span class="tone-bad">${C.esc(e.message || String(e))}</span>`; }
+      } catch (e) { go.disabled = false; msg.hidden = false; msg.innerHTML = `<span class="tone-bad">${C.esc(e.message || String(e))}</span>`; }
     };
   },
 };

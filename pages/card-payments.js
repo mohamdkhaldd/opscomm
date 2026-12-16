@@ -41,10 +41,11 @@ export default {
     const money0 = (n) => (n === null || n === undefined ? '—' : C.num(Math.round(Number(n))));
     const kp = C.kpis([
       { label: 'Paid by card', value: C.money(sum(view, 'amount_prepaid_site')), hero: true, note: `${view.length} orders` },
-      { label: 'Gateway fees', value: C.money(sum(view, 'gateway_fees')), note: 'taken by the payment gateway' },
-      { label: 'Bosta shipping', value: C.money(sum(view, 'bosta_fees')), note: 'shipping + VAT for these orders' },
+      { label: 'Gateway fees', value: C.money(sum(view, 'gateway_fees')), note: 'taken by the gateway' },
+      { label: 'Bosta shipping', value: C.money(sum(view, 'bosta_fees')), note: 'shipping + VAT' },
+      { label: 'Packaging', value: C.money(sum(view, 'packaging')), note: 'boxes for these orders' },
       { label: 'Ad spend', value: C.money(sum(view.filter((r) => r.ad_known), 'ad_cost')) },
-      { label: 'Profit', value: C.money(sum(view.filter((r) => r.profit !== null), 'profit')), note: 'after product, packaging, shipping and ads' },
+      { label: 'Profit', value: C.money(sum(view.filter((r) => r.profit !== null), 'profit')), note: 'after all order costs' },
     ]);
     const filters = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px">
         <span class="sub">From</span><input class="input" type="month" id="f-from" value="${st.from}" style="max-width:160px">
