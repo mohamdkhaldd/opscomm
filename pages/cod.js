@@ -29,13 +29,13 @@ async function fetchAll(q) {
 export default {
   async render(el, ctx) {
     const { sb, C, page, user } = ctx;
-    const st = (ctx.state.cod ||= { period: 1, method: '', state: '', ad: '', q: '', shown: PAGE });
+    const st = (ctx.state.cod ||= { period: 1, cycle: '', method: '', state: '', ad: '', q: '', shown: PAGE });
     const head = (x = '') => C.pageHead(page.title, 'How every Bosta order was paid, where the money is now, and what does not match.',
       '<button class="btn" id="rf">Refresh</button>', page.group) + x;
     const wire = () => { const b = el.querySelector('#rf'); if (b) b.onclick = () => this.render(el, ctx); };
     el.innerHTML = head(C.loading()); wire();
 
-    const since = PERIOD[st.period][1] ? new Date(Date.now() - PERIOD[st.period][1] * 864e5).toISOString() : null;
+    const since = !st.cycle && PERIOD[st.period][1] ? new Date(Date.now() - PERIOD[st.period][1] * 864e5).toISOString() : null;
     let rows, issues, cycles, atb, days;
     try {
       [rows, issues, cycles, atb, days] = await Promise.all([
@@ -47,6 +47,18 @@ export default {
       ]);
     } catch (e) { el.innerHTML = head(C.errorBox('Could not load the cash cycle', e.message || String(e))); wire(); return; }
 
+    let cyc = null;
+    if (st.cycle) {
+      cyc = cycles.find((c) => String(c.id) === String(st.cycle)) || null;
+      if (!cyc) st.cycle = '';
+      else {
+        const rr = await sb.from('s18_cycle_rows').select('order_name').eq('cycle_id', cyc.id).limit(5000);
+        if (rr.error) { el.innerHTML = head(C.errorBox('Could not load this sheet', rr.error.message)); wire(); return; }
+        const names = new Set(rr.data.map((x) => x.order_name));
+        rows = rows.filter((r) => names.has(r.order_name));
+        issues = issues.filter((i) => String(i.cycle_id) === String(cyc.id) || names.has(i.order_name));
+      }
+    }
     const delivered = rows.filter((r) => r.money_state !== 'not_delivered');
     const noAd = delivered.filter((r) => !r.ad_known && r.profit !== null).length;
     const avgDays = days.length ? (days.reduce((a, d) => a + Number(d.avg_days || 0) * d.shipments, 0) / days.reduce((a, d) => a + d.shipments, 0)) : null;
@@ -75,11 +87,17 @@ export default {
       { label: 'Ad spend', value: C.money(sum(delivered.filter((r) => r.ad_known), 'ad_cost')), note: `${noAd} orders with no known ad` },
       { label: 'Net received', value: C.money(sum(delivered.filter((r) => r.net !== null), 'net')), tone: 'ok', note: 'after Bosta and gateway fees' },
       { label: 'Profit', value: C.money(sum(delivered.filter((r) => r.profit !== null), 'profit')), hero: true, note: 'after product, packaging and ads' },
+      ...(cyc ? [
+        { label: 'Bank transfer', value: cyc.bank_amount === null ? '—' : C.money(cyc.bank_amount), tone: cyc.diff !== null && Math.abs(Number(cyc.diff)) > 1 ? 'bad' : 'ok', note: cyc.diff === null ? 'no bank amount entered' : `difference ${money0(cyc.diff)} from the sheet` },
+        { label: 'Transfer date', value: cyc.transfer_date ? C.date(cyc.transfer_date, false) : '—', note: cyc.file_name },
+      ] : [
       { label: 'Still at Bosta', value: C.money(atb.amount), tone: atb.orders ? 'wait' : 'ok', note: `${atb.orders} delivered orders${atb.oldest_days ? `, oldest ${atb.oldest_days} days` : ''}` },
       { label: 'Delivery to transfer', value: avgDays === null ? '—' : avgDays.toFixed(1), unit: avgDays === null ? '' : ' days', note: 'average, last 12 transfers' },
+      ]),
     ]);
 
-    const filters = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px">${C.seg(PERIOD.map((p) => p[0]), st.period)}
+    const filters = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px">${st.cycle ? '' : C.seg(PERIOD.map((p) => p[0]), st.period)}
+        ${sel('f-c', cycles.map((c) => [String(c.id), `${c.file_name} (${c.transfer_date || 'no date'})`]), String(st.cycle), 'All sheets, by period')}
         ${sel('f-m', Object.entries(PAY), st.method, 'All payment methods')}${sel('f-s', Object.entries(STATE).map(([k, v]) => [k, v[0]]), st.state, 'All money states')}
         ${sel('f-a', ads.map((a) => [a, a]), st.ad, 'All ads')}<input class="input" id="f-q" type="search" placeholder="Order #" value="${C.esc(st.q)}" style="max-width:130px"></div>`;
 
@@ -136,6 +154,7 @@ export default {
         { label: 'Credits used', num: true, hideMobile: true, html: (c) => money0(c.bosta_credits) },
         { label: 'Expected', num: true, html: (c) => money0(c.net_expected) },
         { label: 'Bank', num: true, html: (c) => money0(c.bank_amount) },
+        { label: '', html: (c) => `<button class="btn" data-cycle="${c.id}">View orders</button>` },
         { label: 'Difference', num: true, html: (c) => (c.diff === null ? '—' : `<b class="${Math.abs(Number(c.diff)) > 1 ? 'tone-bad' : 'tone-ok'}">${money0(c.diff)}</b>`) },
       ],
     }), 'Bank = sheet total minus the transfer fee.');
@@ -146,9 +165,11 @@ export default {
     // period / filters
     el.querySelectorAll('[data-seg]').forEach((b) => { b.onclick = () => { st.period = Number(b.dataset.seg); st.shown = PAGE; this.render(el, ctx); }; });
     const bind = (id, key) => { const n = el.querySelector(id); if (n) n.onchange = () => { st[key] = n.value; st.shown = PAGE; this.render(el, ctx); }; };
-    bind('#f-m', 'method'); bind('#f-s', 'state'); bind('#f-a', 'ad');
+    bind('#f-c', 'cycle'); bind('#f-m', 'method'); bind('#f-s', 'state'); bind('#f-a', 'ad');
     const q = el.querySelector('#f-q'); if (q) q.onkeydown = (e) => { if (e.key === 'Enter') { st.q = q.value.trim(); st.shown = PAGE; this.render(el, ctx); } };
     const more = el.querySelector('#more'); if (more) more.onclick = () => { st.shown += PAGE; this.render(el, ctx); };
+
+    el.querySelectorAll('[data-cycle]').forEach((b) => { b.onclick = () => { st.cycle = b.dataset.cycle; st.shown = PAGE; this.render(el, ctx); window.scrollTo({ top: 0, behavior: 'smooth' }); }; });
 
     // resolve a difference
     el.querySelectorAll('[data-resolve]').forEach((b) => { b.onclick = async () => {
