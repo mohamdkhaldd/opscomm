@@ -18,7 +18,7 @@ export default {
       '<button class="btn" id="rf">Refresh</button>', page.group) + x;
     const wire = () => { const b = el.querySelector('#rf'); if (b) b.onclick = () => this.render(el, ctx); };
     el.innerHTML = head(C.loading()); wire();
-    const [month, roi, sends, camps, days, sets, fship] = await Promise.all([
+    const [month, roi, sends, camps, days, sets, fship, cm, cl, cc, cs, co] = await Promise.all([
       sb.from('v_s12_month').select('*').maybeSingle(),
       sb.from('v_s12_roi').select('*'),
       sb.from('v_s12_sends').select('*').limit(300),
@@ -26,8 +26,13 @@ export default {
       sb.from('s12_consumption_days').select('*').order('title', { ascending: true }),
       sb.from('platform_settings').select('key,value').like('key', 's12_%'),
       sb.from('v_s12_free_shipping').select('*'),
+      sb.from('v_s09_month').select('*').maybeSingle(),
+      sb.from('v_s09_lift').select('*').maybeSingle(),
+      sb.from('v_s09_carts').select('*').order('id', { ascending: false }).limit(200),
+      sb.from('v_s09_skips').select('*'),
+      sb.from('v_s09_orders').select('*').limit(200),
     ]);
-    const bad = [month, roi, sends, camps, days, sets, fship].find((r) => r.error);
+    const bad = [month, roi, sends, camps, days, sets, fship, cm, cl, cc, cs, co].find((r) => r.error);
     if (bad) { el.innerHTML = head(C.errorBox('Could not load retention', bad.error.message)); wire(); return; }
     const S = Object.fromEntries((sets.data || []).map((r) => [r.key, r.value]));
     const m = month.data || {};
@@ -128,6 +133,38 @@ export default {
       ],
     }), `The reminder goes ${C.num(S.s12_reminder_days_before)} days before this, counted from the delivery day. Change a number and press Enter.`);
 
+    const CSKIP = { completed: 'bought already', bad_phone: 'bad phone number', duplicate: 'newer cart for same phone', opted_out: 'said stop', refuser: 'refuses deliveries',
+      ordered_after: 'ordered after the cart', below_min: 'cart under the minimum (email only)', too_old: 'cart too old' };
+    const cartsPanel = () => {
+      const k = cm.data || {}; const l = cl.data || {};
+      const ord = C.table({ empty: 'No orders from abandoned carts yet', rows: co.data || [], columns: [
+        { label: 'Order', html: (r) => `<b>${C.esc(r.order_name || '')}</b>` },
+        { label: 'Date', html: (r) => C.esc(C.date(r.ordered_at)) },
+        { label: 'Customer', hideMobile: true, html: (r) => `<span dir="auto">${C.esc(r.name || '')}</span> <small>…${C.esc(r.phone_last4 || '')}</small>` },
+        { label: 'Total', num: true, html: (r) => C.money(r.total) },
+        { label: 'Status', html: (r) => (r.delivered_at ? C.status('Delivered', 'ok') : C.status(r.status || 'new', 'wait')) },
+      ] });
+      const kp = C.kpis([
+        { label: 'Orders from abandoned carts', value: C.num((co.data || []).length), hero: true, note: `${C.num(l.t_delivered || 0)} delivered` },
+        { label: 'Cart messages', value: C.num(l.sent || 0), note: `${C.num(l.replies || 0)} replies, ${C.num(k.control || 0)} in control group` },
+        { label: 'Recovery: messaged vs control', value: `${Number(l.recovery_pct_sent || 0).toFixed(1)}% vs ${Number(l.recovery_pct_control || 0).toFixed(1)}%`, note: `lift ${Number(l.lift_pct || 0).toFixed(1)}% (needs over ${Number(l.breakeven_pct || 0).toFixed(1)}%)` },
+        { label: 'Net (delivered orders only)', value: C.money(l.net || 0), tone: l.passes_rule ? 'ok' : 'wait', note: l.passes_rule ? 'Pays back' : 'Not proven yet' },
+        { label: 'Paid messages this month', value: `${C.num(k.paid_sent || 0)} / ${C.num(k.paid_cap || 0)}`, tone: k.enabled ? 'ok' : 'wait', note: l.auto_stopped ? 'Stopped: too many stop presses' : (k.enabled ? 'On' : 'Off (Settings → S09)') },
+      ]);
+      const skips = C.table({ empty: 'Nothing skipped yet', rows: cs.data || [], columns: [
+        { label: 'Reason', html: (r) => C.esc(CSKIP[r.reason] || r.reason) }, { label: 'Carts', num: true, key: 'carts' }, { label: 'Value', num: true, html: (r) => C.money(r.value) } ] });
+      const rows = (cc.data || []).filter((r) => !r.dry);
+      const list = C.table({ empty: 'No abandoned carts yet', rows: rows.slice(0, 100), columns: [
+        { label: 'Cart date', html: (r) => C.esc(C.date(r.checkout_created_at)) },
+        { label: 'Customer', hideMobile: true, html: (r) => `<span dir="auto">${C.esc(r.name || '')}</span> <small>…${C.esc(r.phone_last4 || '')}</small>` },
+        { label: 'Value', num: true, html: (r) => C.money(r.subtotal) },
+        { label: 'Status', html: (r) => (r.status === 'sent' ? C.status('Sent', 'ok') : r.status === 'control' ? C.status('Control group (not sent)', 'info') : r.status === 'failed' ? C.status('Failed', 'bad')
+          : r.status === 'skipped' ? C.status('Skipped', 'info') + ` <small>${C.esc(CSKIP[r.skip_reason] || r.skip_reason || '')}</small>` : C.status(r.status, 'wait')) },
+        { label: 'Result', html: (r) => [r.opted_out ? C.status('Pressed stop', 'bad') : '', r.reply ? C.status(r.reply, 'ok') : '', r.delivered_at ? C.status('Order delivered', 'ok') : r.ordered_at ? C.status('Ordered', 'wait') : ''].join(' ') },
+      ] });
+      return kp + C.panel('Orders from abandoned carts', ord) + C.panel('Carts', list, 'The message asks what stopped the customer. It is not a sale pitch. Order profit and message cost come from Settings (S09).') + C.panel('Skipped carts', skips);
+    };
+
     const draw = () => {
       el.innerHTML = head(
         C.kpis([
@@ -137,11 +174,12 @@ export default {
           { label: 'Mode', value: S.s12_test_only ? 'Test numbers only' : 'Live', tone: S.s12_test_only ? 'wait' : 'ok',
             note: paused.length ? 'Paused: ' + paused.map(([k]) => FLOW[k] || k).join(', ') : (S.s12_enabled ? 'All flows on' : 'Off') },
         ])
-        + C.seg(['Overview', 'Broadcasts', 'Messages', 'Products'], st.tab)
-        + (st.tab === 0 ? roiPanel() + shipPanel() + offersPanel() + C.panel('Abandoned carts (S09)', C.notBuilt(14, 'S09')) : '')
+        + '<div style="margin:16px 0">' + C.seg(['Overview', 'Broadcasts', 'Messages', 'Products', 'Carts'], st.tab) + '</div>'
+        + (st.tab === 0 ? roiPanel() + offersPanel() : '')
         + (st.tab === 1 ? campaignForm() + campaignsPanel() : '')
         + (st.tab === 2 ? sendsPanel() : '')
-        + (st.tab === 3 ? daysPanel() : ''),
+        + (st.tab === 3 ? daysPanel() : '')
+        + (st.tab === 4 ? cartsPanel() : ''),
       );
       wire();
       el.querySelectorAll('[data-seg]').forEach((b) => { b.onclick = () => { st.tab = Number(b.dataset.seg); draw(); }; });
