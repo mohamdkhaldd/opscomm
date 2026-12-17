@@ -97,7 +97,7 @@ export default {
         <label>Transfer date<br><input class="input" type="date" id="up-date" style="max-width:170px"></label>
         <button class="btn" id="up-go">Import</button></div>
         <div id="up-msg" class="sub" hidden></div>`,
-      'Same file again replaces its earlier import.');
+      'A sheet or an order that was already received is refused.');
 
     const kp = C.kpis([
       ...(cyc ? [] : [{ label: 'Received from Bosta', value: C.money(received.reduce((a, c) => a + Number(c.bank_amount || 0), 0)), hero: true, note: `${received.length} transfer${received.length === 1 ? '' : 's'}` }]),
@@ -171,12 +171,29 @@ export default {
         { label: 'Card at door', num: true, hideMobile: true, html: (c) => money0(c.total_online) },
         { label: 'Fees', num: true, hideMobile: true, html: (c) => money0(c.total_fees) },
         { label: 'Credits used', num: true, hideMobile: true, html: (c) => money0(c.bosta_credits) },
-        { label: 'Expected', num: true, html: (c) => money0(c.net_expected) },
-        { label: 'Bank', num: true, html: (c) => money0(c.bank_amount) },
+        { label: 'Sheet net', num: true, html: (c) => money0(c.net_expected) },
+        { label: 'Transfer fee', num: true, hideMobile: true, html: (c) => `-${money0(c.transfer_fee)}` },
+        { label: 'Should reach bank', num: true, html: (c) => money0(Number(c.net_expected) - Number(c.transfer_fee)) },
+        { label: 'Reached bank', num: true, html: (c) => money0(c.bank_amount) },
         { label: '', html: (c) => `<button class="btn" data-cycle="${c.id}">View orders</button>` },
         { label: 'Difference', num: true, html: (c) => (c.diff === null ? '—' : `<b class="${Math.abs(Number(c.diff)) > 1 ? 'tone-bad' : 'tone-ok'}">${money0(c.diff)}</b>`) },
       ],
-    }), 'Bank = sheet total minus the transfer fee.');
+    }), 'Should reach bank = sheet net minus the transfer fee Bosta takes on each transfer. Difference = what reached the bank minus that; 0 means it matches.');
+
+    const bankPanel = cyc ? C.panel('Bank check for this sheet', C.table({
+      rows: [
+        { l: 'Sheet net (cash + card at door - fees)', v: Number(cyc.net_expected), n: 'Sum of Net Value in the sheet' },
+        { l: 'Transfer fee', v: -Number(cyc.transfer_fee), n: 'Taken by Bosta on every transfer' },
+        { l: 'Should reach your bank', v: Number(cyc.net_expected) - Number(cyc.transfer_fee), n: 'What you should see in the bank' },
+        { l: 'Reached your bank', v: cyc.bank_amount === null ? null : Number(cyc.bank_amount), n: cyc.bank_amount === null ? 'No bank amount was entered' : 'The amount you typed on import' },
+        { l: 'Difference', v: cyc.diff === null ? null : Number(cyc.diff), n: cyc.diff === null ? '' : (Math.abs(Number(cyc.diff)) <= 1 ? 'Matches' : 'Does not match: ask Bosta') },
+      ],
+      columns: [
+        { label: '', html: (r) => `<b>${C.esc(r.l)}</b>` },
+        { label: 'EGP', num: true, html: (r) => (r.v === null ? '—' : C.money(r.v)) },
+        { label: '', html: (r) => dim(C.esc(r.n)) },
+      ],
+    }), 'The bank gets less than the sheet net because of the transfer fee, so the two numbers are not supposed to be equal.') : '';
 
     const SZ = { small: 'Normal', medium: 'Large', xlarge: 'X-Large' };
     const cost = (list) => list.reduce((a, r) => a + Number(r.packaging || 0), 0);
@@ -194,7 +211,7 @@ export default {
     const priceForm = `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:12px">${packPrices.map((x) => `<label>${C.esc(SZ[x.size] || x.label)} box (EGP)<br><input class="input" type="number" step="0.01" min="0" data-pack="${C.esc(x.size)}" value="${Number(x.price)}" style="max-width:130px"${ctx.isAdmin ? '' : ' disabled'}></label>`).join('')}${ctx.isAdmin ? '<button class="btn" id="pack-save">Save prices</button>' : ''}<span id="pack-msg" class="sub"></span></div>`;
     const packPanel = C.panel('Packaging', `<div class="sub">Price you pay Bosta for each box size. Every order costs the price of its box (the size Bosta bills), cash and card orders alike. It is taken off that order's profit.</div><div style="margin-top:12px">${packSpend}</div>${priceForm}`, 'Same prices on both pages');
 
-    el.innerHTML = head(upload + `<div style="margin-top:var(--gap)">${kp}</div>` + C.panel('Every order: how it was paid and what is left', filters + tbl) + issuePanel + cyclePanel + packPanel);
+    el.innerHTML = head(upload + `<div style="margin-top:var(--gap)">${kp}</div>` + bankPanel + C.panel('Every order: how it was paid and what is left', filters + tbl) + issuePanel + cyclePanel + packPanel);
     wire();
 
     // period / filters
