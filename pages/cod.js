@@ -51,7 +51,7 @@ export default {
         sb.from('v_s18_at_bosta').select('*').single().then((r) => { if (r.error) throw r.error; return r.data; }),
         sb.from('v_s18_transfer_days').select('*').limit(12).then((r) => { if (r.error) throw r.error; return r.data; }),
         fetchAll(() => {
-          let q = sb.from('v_s18_order_payments').select('delivered_at,package_size,packaging').not('delivered_at', 'is', null);
+          let q = sb.from('v_s18_order_payments').select('order_name,delivered_at,package_size,packaging').not('delivered_at', 'is', null);
           const lo = st.cycle ? monthStart(prevMonth()) : (st.from ? new Date(Math.min(monthStart(st.from), monthStart(prevMonth()))) : null);
           return lo ? q.gte('delivered_at', lo.toISOString()) : q;
         }),
@@ -59,6 +59,12 @@ export default {
       ]);
     } catch (e) { el.innerHTML = head(C.errorBox('Could not load the cash cycle', e.message || String(e))); wire(); return; }
 
+    // only orders that appear in an imported Bosta sheet are shown
+    let known;
+    try { known = new Set((await fetchAll(() => sb.from('s18_cycle_rows').select('order_name'))).map((x) => x.order_name)); }
+    catch (e) { el.innerHTML = head(C.errorBox('Could not load the imported sheets', e.message || String(e))); wire(); return; }
+    rows = rows.filter((r) => known.has(r.order_name));
+    packRows = packRows.filter((r) => known.has(r.order_name));
     rows = rows.filter((r) => !(Number(r.amount_prepaid_site) > 0)); // site-paid (card) orders live on the Card payments page
     const inRange = (c) => !st.from ? true : (c.transfer_date && c.transfer_date >= ymd(monthStart(st.from)) && (!st.to || c.transfer_date < ymd(monthEnd(st.to))));
     const received = cycles.filter(inRange);

@@ -35,6 +35,8 @@ export default {
         if (until) q = q.lt('delivered_at', until);
         return q;
       });
+      const known = new Set((await fetchAll(() => sb.from('s18_cycle_rows').select('order_name'))).map((x) => x.order_name));
+      rows = rows.filter((r) => known.has(r.order_name)); // only orders in an imported Bosta sheet
     } catch (e) { el.innerHTML = head(C.errorBox('Could not load card payments', e.message || String(e))); wire(); return; }
 
     const view = rows.filter((r) => !st.q || String(r.order_name).toLowerCase().includes(st.q.toLowerCase()));
