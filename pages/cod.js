@@ -55,7 +55,7 @@ export default {
           const lo = st.cycle ? monthStart(prevMonth()) : (st.from ? new Date(Math.min(monthStart(st.from), monthStart(prevMonth()))) : null);
           return lo ? q.gte('delivered_at', lo.toISOString()) : q;
         }),
-        sb.from('s18_packaging_prices').select('*').order('price').then((r) => { if (r.error) throw r.error; return r.data; }),
+        sb.from('s18_packaging_prices').select('*').order('valid_from').then((r) => { if (r.error) throw r.error; return r.data; }),
       ]);
     } catch (e) { el.innerHTML = head(C.errorBox('Could not load the cash cycle', e.message || String(e))); wire(); return; }
 
@@ -97,7 +97,7 @@ export default {
         <label>Transfer date<br><input class="input" type="date" id="up-date" style="max-width:170px"></label>
         <button class="btn" id="up-go">Import</button></div>
         <div id="up-msg" class="sub" hidden></div>`,
-      'A sheet or an order that was already received is refused.');
+      'A sheet or an order that was already received is refused. Delete a sheet to upload it again.');
 
     const kp = C.kpis([
       ...(cyc ? [] : [{ label: 'Received from Bosta', value: C.money(received.reduce((a, c) => a + Number(c.bank_amount || 0), 0)), hero: true, note: `${received.length} transfer${received.length === 1 ? '' : 's'}` }]),
@@ -175,7 +175,7 @@ export default {
         { label: 'Transfer fee', num: true, hideMobile: true, html: (c) => `-${money0(c.transfer_fee)}` },
         { label: 'Should reach bank', num: true, html: (c) => money0(Number(c.net_expected) - Number(c.transfer_fee)) },
         { label: 'Reached bank', num: true, html: (c) => money0(c.bank_amount) },
-        { label: '', html: (c) => `<button class="btn" data-cycle="${c.id}">View orders</button>` },
+        { label: '', html: (c) => `<button class="btn" data-cycle="${c.id}">View orders</button>${ctx.isAdmin ? ` <button class="btn" data-cycle-del="${c.id}" data-file="${C.esc(c.file_name)}">Delete</button>` : ''}` },
         { label: 'Difference', num: true, html: (c) => (c.diff === null ? '—' : `<b class="${Math.abs(Number(c.diff)) > 1 ? 'tone-bad' : 'tone-ok'}">${money0(c.diff)}</b>`) },
       ],
     }), 'Should reach bank = sheet net minus the transfer fee Bosta takes on each transfer. Difference = what reached the bank minus that; 0 means it matches.');
@@ -208,8 +208,22 @@ export default {
       { label: 'Last month', value: C.money(cost(packRows.filter((r) => day(r) >= m1 && day(r) < m0))), note: `${packRows.filter((r) => day(r) >= m1 && day(r) < m0).length} boxes` },
       { label: st.cycle ? 'Selected months' : `${st.from || 'All'} to ${st.to || 'now'}`, value: C.money(cost(inRng)), note: bySize || 'no orders' },
     ]);
-    const priceForm = `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:12px">${packPrices.map((x) => `<label>${C.esc(SZ[x.size] || x.label)} box (EGP)<br><input class="input" type="number" step="0.01" min="0" data-pack="${C.esc(x.size)}" value="${Number(x.price)}" style="max-width:130px"${ctx.isAdmin ? '' : ' disabled'}></label>`).join('')}${ctx.isAdmin ? '<button class="btn" id="pack-save">Save prices</button>' : ''}<span id="pack-msg" class="sub"></span></div>`;
-    const packPanel = C.panel('Packaging', `<div class="sub">Price you pay Bosta for each box size. Every order costs the price of its box (the size Bosta bills), cash and card orders alike. It is taken off that order's profit.</div><div style="margin-top:12px">${packSpend}</div>${priceForm}`, 'Same prices on both pages');
+    const todayYmd = ymd(new Date());
+    const curPrice = (size) => { const l = packPrices.filter((x) => x.size === size && x.valid_from <= todayYmd); return l.length ? l[l.length - 1] : packPrices.find((x) => x.size === size); };
+    const sizes = ['small', 'medium', 'xlarge'];
+    const priceForm = `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:12px">${sizes.map((z) => { const x = curPrice(z); return `<label>${C.esc(SZ[z])} box (EGP)<br><input class="input" type="number" step="0.01" min="0" data-pack="${z}" value="${x ? Number(x.price) : 12}" style="max-width:130px"${ctx.isAdmin ? '' : ' disabled'}></label>`; }).join('')}${ctx.isAdmin ? `<label>New price starts on<br><input class="input" type="date" id="pack-from" value="${todayYmd}" style="max-width:170px"></label><button class="btn" id="pack-save">Save new prices</button>` : ''}<span id="pack-msg" class="sub"></span></div>
+      <div class="sub" style="margin-top:8px">A new price counts only for orders delivered from its start date. Older orders keep the price that was in force when they were delivered.</div>`;
+    const priceHistory = C.table({
+      empty: 'No prices yet',
+      rows: [...packPrices].sort((x, y) => (y.valid_from > x.valid_from ? 1 : y.valid_from < x.valid_from ? -1 : sizes.indexOf(x.size) - sizes.indexOf(y.size))),
+      columns: [
+        { label: 'Box', html: (x) => C.esc(SZ[x.size] || x.size) },
+        { label: 'Price', num: true, html: (x) => C.money(x.price) },
+        { label: 'Applies from', html: (x) => (x.valid_from <= '2000-01-01' ? 'the beginning' : C.esc(x.valid_from)) },
+        { label: '', html: (x) => (ctx.isAdmin && x.valid_from > '2000-01-01' ? `<button class="btn" data-pack-del="${C.esc(x.size)}|${C.esc(x.valid_from)}">Remove</button>` : '') },
+      ],
+    });
+    const packPanel = C.panel('Packaging', `<div class="sub">Price you pay Bosta for each box size. Every order costs the price of its box (the size Bosta bills), cash and card orders alike. It is taken off that order's profit.</div><div style="margin-top:12px">${packSpend}</div>${priceForm}<div style="margin-top:12px">${priceHistory}</div>`, 'Same prices on both pages');
 
     el.innerHTML = head(upload + `<div style="margin-top:var(--gap)">${kp}</div>` + bankPanel + C.panel('Every order: how it was paid and what is left', filters + tbl) + issuePanel + cyclePanel + packPanel);
     wire();
@@ -226,13 +240,32 @@ export default {
 
     const ps = el.querySelector('#pack-save');
     if (ps) ps.onclick = async () => {
-      const pm = el.querySelector('#pack-msg'); ps.disabled = true; pm.textContent = 'Saving…';
+      const pm = el.querySelector('#pack-msg'); const from = el.querySelector('#pack-from').value;
+      if (!from) { pm.innerHTML = '<span class="tone-bad">Pick the date the new price starts</span>'; return; }
+      ps.disabled = true; pm.textContent = 'Saving…';
       for (const i of el.querySelectorAll('[data-pack]')) {
-        const { error } = await sb.from('s18_packaging_prices').update({ price: Number(i.value), updated_at: new Date().toISOString() }).eq('size', i.dataset.pack);
+        const z = i.dataset.pack, price = Number(i.value), cur = curPrice(z);
+        if (cur && Number(cur.price) === price) continue;
+        const { error } = await sb.from('s18_packaging_prices').upsert({ size: z, valid_from: from, label: SZ[z], price, updated_at: new Date().toISOString() }, { onConflict: 'size,valid_from' });
         if (error) { pm.innerHTML = `<span class="tone-bad">${C.esc(error.message)}</span>`; ps.disabled = false; return; }
       }
       this.render(el, ctx);
     };
+    el.querySelectorAll('[data-pack-del]').forEach((b) => { b.onclick = async () => {
+      const [z, from] = b.dataset.packDel.split('|');
+      if (!window.confirm(`Remove the ${SZ[z]} price that starts on ${from}?`)) return;
+      const { error } = await sb.from('s18_packaging_prices').delete().eq('size', z).eq('valid_from', from);
+      if (error) { window.alert(error.message); return; }
+      this.render(el, ctx);
+    }; });
+    el.querySelectorAll('[data-cycle-del]').forEach((b) => { b.onclick = async () => {
+      if (!window.confirm(`Delete the sheet "${b.dataset.file}"? Its rows and differences are removed and its orders go back to "not paid by Bosta yet". You can upload it again afterwards.`)) return;
+      b.disabled = true;
+      const { error } = await sb.rpc('s18_delete_cycle', { p_id: Number(b.dataset.cycleDel) });
+      if (error) { window.alert(error.message); b.disabled = false; return; }
+      if (String(st.cycle) === b.dataset.cycleDel) st.cycle = '';
+      this.render(el, ctx);
+    }; });
 
     // resolve a difference
     el.querySelectorAll('[data-resolve]').forEach((b) => { b.onclick = async () => {
