@@ -14,7 +14,7 @@ export default {
   async render(el, ctx) {
     const { sb, C, page, isAdmin } = ctx;
     const head = (x = '') => C.pageHead(page.title,
-      'Marketing messages that bring customers back: a reminder before the product runs out, a personal discount after 60 days, broadcasts, and referral codes. Each WhatsApp message costs about 3.65 EGP.',
+      'Marketing messages that bring customers back: a reminder before the product runs out, a personal discount after 60 days, broadcasts, and referral codes. Each WhatsApp message costs about 3.99 EGP (about $0.073, rate 54.33).',
       '<button class="btn" id="rf">Refresh</button>', page.group) + x;
     const wire = () => { const b = el.querySelector('#rf'); if (b) b.onclick = () => this.render(el, ctx); };
     el.innerHTML = head(C.loading()); wire();
@@ -24,7 +24,7 @@ export default {
       sb.from('v_s12_sends').select('*').limit(300),
       sb.from('s12_campaigns').select('*').order('id', { ascending: false }).limit(50),
       sb.from('s12_consumption_days').select('*').order('title', { ascending: true }),
-      sb.from('platform_settings').select('key,value').like('key', 's12_%'),
+      sb.from('platform_settings').select('key,value').or('key.like.s12_%,key.like.s09_%,key.eq.usd_egp'),
       sb.from('v_s12_free_shipping').select('*'),
       sb.from('v_s09_month').select('*').maybeSingle(),
       sb.from('v_s09_lift').select('*').maybeSingle(),
@@ -40,7 +40,9 @@ export default {
     const R = roi.data || [];
     const paused = Object.entries(m.paused || S.s12_paused || {});
     const live = (sends.data || []).filter((r) => !r.dry);
-    const cost = Number(S.s12_msg_cost || 3.65);
+    const cost = Number(S.s12_msg_cost || 3.99);
+    const rate = Number(S.usd_egp || 54.33);
+    const both = (n) => (n === null || n === undefined ? '—' : `${C.money(n)} <small>($${(Number(n) / rate).toFixed(2)})</small>`);
 
     const roiPanel = () => C.panel('Spend vs. return (per flow)', C.table({
       empty: 'No messages yet',
@@ -156,16 +158,17 @@ export default {
         { label: 'Orders from abandoned carts', value: C.num((co.data || []).length), hero: true, note: `${C.num(l.t_delivered || 0)} delivered` },
         { label: 'Cart messages', value: C.num(l.sent || 0), note: `${C.num(l.replies || 0)} replies, ${C.num(k.control || 0)} in control group` },
         { label: 'Recovery: messaged vs control', value: `${Number(l.recovery_pct_sent || 0).toFixed(1)}% vs ${Number(l.recovery_pct_control || 0).toFixed(1)}%`, note: `lift ${Number(l.lift_pct || 0).toFixed(1)}% (needs over ${Number(l.breakeven_pct || 0).toFixed(1)}%)` },
-        { label: 'Net (delivered orders only)', value: C.money(l.net || 0), tone: l.passes_rule ? 'ok' : 'wait', note: l.passes_rule ? 'Pays back' : 'Not proven yet' },
+        { label: 'Net (delivered orders only)', value: both(l.net || 0), tone: l.passes_rule ? 'ok' : 'wait', note: l.passes_rule ? 'Pays back' : 'Not proven yet' },
+        { label: 'Cart message cost', value: both((k.paid_sent || 0) * Number(S.s09_msg_cost || 3.99)), note: `each message 3.99 EGP ($${(Number(S.s09_msg_cost || 3.99) / rate).toFixed(3)}) at ${rate} EGP per $` },
         { label: 'Paid messages this month', value: `${C.num(k.paid_sent || 0)} / ${C.num(k.paid_cap || 0)}`, tone: k.enabled ? 'ok' : 'wait', note: l.auto_stopped ? 'Stopped: too many stop presses' : (k.enabled ? 'On' : 'Off (Settings → S09)') },
       ]);
       const skips = C.table({ empty: 'Nothing skipped yet', rows: cs.data || [], columns: [
-        { label: 'Reason', html: (r) => C.esc(CSKIP[r.reason] || r.reason) }, { label: 'Carts', num: true, key: 'carts' }, { label: 'Value', num: true, html: (r) => C.money(r.value) } ] });
+        { label: 'Reason', html: (r) => C.esc(CSKIP[r.reason] || r.reason) }, { label: 'Carts', num: true, key: 'carts' }, { label: 'Value', num: true, html: (r) => both(r.value) } ] });
       const rows = (cc.data || []).filter((r) => !r.dry);
       const list = C.table({ empty: 'No abandoned carts yet', rows: rows.slice(0, 100), columns: [
         { label: 'Cart date', html: (r) => C.esc(C.date(r.checkout_created_at)) },
         { label: 'Customer', hideMobile: true, html: (r) => `<span dir="auto">${C.esc(r.name || '')}</span> <small>…${C.esc(r.phone_last4 || '')}</small>` },
-        { label: 'Value', num: true, html: (r) => C.money(r.subtotal) },
+        { label: 'Value', num: true, html: (r) => both(r.subtotal) },
         { label: 'Status', html: (r) => (r.status === 'sent' ? C.status('Sent', 'ok') : r.status === 'control' ? C.status('Control group (not sent)', 'info') : r.status === 'failed' ? C.status('Failed', 'bad')
           : r.status === 'skipped' ? C.status('Skipped', 'info') + ` <small>${C.esc(CSKIP[r.skip_reason] || r.skip_reason || '')}</small>` : C.status(r.status, 'wait')) },
         { label: 'Result', html: (r) => [r.opted_out ? C.status('Pressed stop', 'bad') : '', r.reply ? C.status(r.reply, 'ok') : '', r.delivered_at ? C.status('Order delivered', 'ok') : r.ordered_at ? C.status('Ordered', 'wait') : ''].join(' ') },
