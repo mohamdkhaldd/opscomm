@@ -118,7 +118,7 @@ export default {
     ]);
 
     const filters = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px">${st.cycle ? '' : `<span style="display:flex;gap:6px;align-items:center"><span class="sub">From</span><input class="input" type="month" id="f-from" value="${st.from}" style="max-width:160px"><span class="sub">to</span><input class="input" type="month" id="f-to" value="${st.to}" style="max-width:160px"><button class="btn" id="m-all">All time</button></span>`}
-        ${sel('f-c', cycles.map((c) => [String(c.id), `${c.file_name} (${c.transfer_date || 'no date'})`]), String(st.cycle), 'All sheets, by month', 340)}
+        ${sel('f-c', cycles.map((c) => [String(c.id), `${c.file_name} (${c.transfer_date || 'no date'}, ${c.rows_count} orders)`]), String(st.cycle), 'All sheets, by month', 340)}
         ${sel('f-m', Object.entries(PAY).filter(([k]) => k !== 'site_prepaid'), st.method, 'All payment methods')}${sel('f-s', Object.entries(STATE).filter(([k]) => k !== 'at_gateway').map(([k, v]) => [k, v[0]]), st.state, 'All money states')}
         ${sel('f-a', ads.map((a) => [a, a]), st.ad, 'All ads')}<input class="input" id="f-q" type="search" placeholder="Order #" value="${C.esc(st.q)}" style="max-width:130px"></div>`;
 
@@ -166,7 +166,7 @@ export default {
       columns: [
         { label: 'File', html: (c) => `<b>${C.esc(c.file_name)}</b>` },
         { label: 'Transfer', html: (c) => C.esc(c.transfer_date || '—') },
-        { label: 'Rows', num: true, key: 'rows_count' },
+        { label: 'Orders', num: true, html: (c) => `<b>${C.num(c.rows_count)}</b> <span style="opacity:.55">${C.num(c.delivered_count)} delivered, ${C.num(c.returned_count)} returned</span>` },
         { label: 'COD', num: true, hideMobile: true, html: (c) => money0(c.total_cod) },
         { label: 'Card at door', num: true, hideMobile: true, html: (c) => money0(c.total_online) },
         { label: 'Fees', num: true, hideMobile: true, html: (c) => money0(c.total_fees) },
