@@ -6,13 +6,13 @@ const ATT = {
 };
 const SKIP = { not_test_customer: 'test mode: not a test customer', seed_phone: 'demo phone', shipment_moved_on: 'shipment moved on', stale: 'older than 24 h' };
 const WHY = { no_reply_2h: 'No answer in 2 hours', no_whatsapp: 'No WhatsApp on this number', send_failed: 'Message failed' };
-const SHIP = ['جديد', 'قيد التنفيذ', 'متجه للعميل', 'محاولة فاشلة', 'في انتظار قرارك', 'ناجح', 'راجع ليك'];
+const SHIP = ['جديد', 'قيد التنفيذ', 'متجه للعميل', 'محاولة فاشلة', 'في انتظار قرارك', 'ناجح', 'راجع ليك', 'ملغية'];
 const SHIP_EN = { 'جديد': 'New', 'قيد التنفيذ': 'In progress', 'متجه للعميل': 'Out for delivery', 'محاولة فاشلة': 'Failed attempt',
-  'في انتظار قرارك': 'Waiting for our decision', 'ناجح': 'Delivered', 'راجع ليك': 'Returned' };
+  'في انتظار قرارك': 'Waiting for our decision', 'ناجح': 'Delivered', 'راجع ليك': 'Returned', 'ملغية': 'Terminated' };
 export default {
   async render(el, ctx) {
     const { sb, C, page, user } = ctx;
-    const head = (x = '') => C.pageHead(page.title, 'Bosta shipments, failed deliveries and what the customer chose (S07). Bosta is fake data until the Bosta API stage.',
+    const head = (x = '') => C.pageHead(page.title, 'Bosta shipments, failed deliveries and what the customer chose (S07). Updated from the Bosta API (demo server for now).',
       '<button class="btn" id="rf">Refresh</button>', page.group) + x;
     const wire = () => {
       const b = el.querySelector('#rf'); if (b) b.onclick = () => this.render(el, ctx);
@@ -25,12 +25,15 @@ export default {
     };
     el.innerHTML = head(C.loading()); wire();
     const since = new Date(Date.now() - 30 * 864e5).toISOString();
-    const [att, calls, ships] = await Promise.all([
+    const [att, calls, ships, stuck, claims, edits] = await Promise.all([
       sb.from('s07_board').select('*').eq('dry', false).gte('detected_at', since).order('detected_at', { ascending: false }).limit(300),
       sb.from('s07_call_list').select('*').order('added_at', { ascending: false }).limit(200),
       sb.from('shipments').select('bosta_status,updated_at').gte('updated_at', since).limit(5000),
+      sb.from('v_bosta_stuck').select('id').is('handled_at', null).limit(1000),
+      sb.from('v_bosta_claims').select('id,status,claim_amount').eq('status', 'ready').limit(1000),
+      sb.from('s06_bosta_edits').select('id,done,auto_done,blocked').gte('created_at', since).limit(2000),
     ]);
-    const bad = [att, calls, ships].find((r) => r.error);
+    const bad = [att, calls, ships, stuck, claims, edits].find((r) => r.error);
     if (bad) { el.innerHTML = head(C.errorBox('Could not load shipments', bad.error.message)); wire(); return; }
     const A = att.data.filter((a) => a.status !== 'skipped' && a.status !== 'superseded');
     const sent = A.filter((a) => ['sent', 'replied'].includes(a.status));
@@ -46,7 +49,14 @@ export default {
         { label: 'Call list (not called yet)', value: C.num(openCalls.length), tone: openCalls.length ? 'wait' : 'ok', note: 'no answer in 2 h, or no WhatsApp' },
         { label: 'Out for delivery now', value: C.num(byStatus.find((x) => x.s === 'متجه للعميل').n), note: 'shipments updated in 30 days' },
       ])
-      + C.panel('Shipments by status (updated in the last 30 days)', C.splitBars(byStatus.filter((x) => x.n).map((x) => ({ label: SHIP_EN[x.s], value: x.n }))), 'From Bosta (fake data for now).')
+      + C.kpis([
+        { label: 'Stuck shipments', value: C.num(stuck.data.length), tone: stuck.data.length ? 'wait' : 'ok', note: 'no movement, or needs our decision' },
+        { label: 'Claims ready (PDF)', value: C.num(claims.data.length), tone: claims.data.length ? 'wait' : 'ok', note: C.money(claims.data.reduce((n, c) => n + Number(c.claim_amount), 0)) },
+        { label: 'Edited at Bosta automatically', value: C.num(edits.data.filter((e) => e.auto_done).length), tone: 'ok', note: 'address, total or cancel, 30 days' },
+        { label: 'Edits for staff', value: C.num(edits.data.filter((e) => !e.done).length), tone: edits.data.some((e) => !e.done) ? 'wait' : 'ok', note: 'Bosta refused or did not answer' },
+      ])
+      + '<p><a class="btn" href="#/claims">Open stuck shipments and claims</a></p>'
+      + C.panel('Shipments by status (updated in the last 30 days)', C.splitBars(byStatus.filter((x) => x.n).map((x) => ({ label: SHIP_EN[x.s], value: x.n }))), 'From Bosta.')
       + C.panel('Call list: failed delivery', C.table({
         empty: 'Nobody to call',
         rows: calls.data,

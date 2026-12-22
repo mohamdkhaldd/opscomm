@@ -10,6 +10,7 @@ const ISSUE = {
   not_in_sheet: 'Delivered, not in any sheet', short_collection: 'Collected less than the order', fee_over_rate: 'Shipping fee above contract',
   duplicate_in_sheets: 'In more than one sheet', no_payment: 'Delivered, no money', prepaid_collected: 'Paid on site, Bosta collected again',
   bank_mismatch: 'Bank transfer differs from sheet', net_mismatch: 'Net does not add up', unknown_order: 'Order not in our store',
+  webhook_cod_mismatch: 'Sheet differs from what Bosta reported on delivery',
 };
 const thisMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 const monthStart = (m) => { const [y, mo] = m.split('-').map(Number); return new Date(y, mo - 1, 1); };
