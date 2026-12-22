@@ -1,7 +1,177 @@
-// Page "profit": filled by S19. Replace this file; keep the shape: export default { async render(el, ctx) }.
+// Page "profit" (S19): what every order, product, region and month really earned after all costs.
 // ctx = { sb, C (components.js), user, isAdmin, modules, settings, page, state }. Use only C.* + theme.css.
+const RANGES = [['This month', 1], ['3 months', 3], ['6 months', 6], ['12 months', 12], ['All', 0]];
+const CH = { website: 'Website', whatsapp: 'WhatsApp', messenger: 'Messenger', instagram: 'Instagram', comment: 'Comment' };
+const UP = { accepted: 'Accepted the add-on', offered_refused: 'Offered, refused', not_offered: 'Not offered' };
+const PAGE = 50;
+const add = (rows, k) => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
+const pct = (a, b) => (b ? `${((100 * a) / b).toFixed(1)}%` : '—');
+const cairoMonth = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit' }).format(new Date()).slice(0, 7);
+const back = (n) => { const [y, m] = cairoMonth().split('-').map(Number); return new Date(Date.UTC(y, m - n, 1)).toISOString().slice(0, 10); };
+const monthName = (d) => new Intl.DateTimeFormat('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' }).format(new Date(d));
+const group = (rows, key) => { const m = new Map(); for (const r of rows) { if (!m.has(r[key])) m.set(r[key], []); m.get(r[key]).push(r); } return [...m.values()]; };
+
+async function all(q) {
+  const out = [];
+  for (let from = 0; from < 50000; from += 1000) {
+    const { data, error } = await q().range(from, from + 999);
+    if (error) throw error;
+    out.push(...data);
+    if (data.length < 1000) break;
+  }
+  return out;
+}
+
 export default {
-  async render(el, { C, page }) {
-    el.innerHTML = C.pageHead(page.title, '', '', page.group) + C.building('S19');
+  async render(el, ctx) {
+    const { sb, C, page, isAdmin } = ctx;
+    const st = (ctx.state.profit ||= { range: 2, psort: 'low', allp: false, q: '', only: '', shown: PAGE });
+    const run = (st.run = (st.run || 0) + 1); // a newer click wins over a slower older load
+    const head = (x = '') => C.pageHead(page.title, 'What is really left from every order after goods, Bosta, packaging and returns. Before ads.',
+      isAdmin ? '<button class="btn" id="rf">Recalculate now</button>' : '', page.group) + `<div style="margin-bottom:12px">${C.seg(RANGES.map((r) => r[0]), st.range)}</div><div id="rf-msg" class="sub" hidden></div>` + x;
+    const wire = () => {
+      el.querySelectorAll('[data-seg]').forEach((b) => { b.onclick = () => { st.range = Number(b.dataset.seg); st.shown = PAGE; this.render(el, ctx); }; });
+      const b = el.querySelector('#rf');
+      if (b) b.onclick = async () => {
+        const m = el.querySelector('#rf-msg');
+        b.disabled = true; m.hidden = false; m.textContent = 'Recalculating every order…';
+        const { error } = await sb.rpc('s19_run', { p_alerts: false });
+        if (error) { b.disabled = false; m.innerHTML = `<span class="tone-bad">${C.esc(error.message)}</span>`; return; }
+        this.render(el, ctx);
+      };
+    };
+    el.innerHTML = head(C.loading()); wire();
+
+    const n = RANGES[st.range][1], since = n ? back(n) : '2000-01-01';
+    const ordersQuery = () => {
+      let q = sb.from('v_s19_orders').select('order_id,order_name,created_at,governorate,channel,status,outcome,revenue,cogs,packaging,shipping_charged,shipping_cost,cod_fee,gateway_fee,return_loss,expected_profit,actual_profit,profit', { count: 'exact' })
+        .gte('month', since).order('created_at', { ascending: false }).order('order_id');
+      if (st.q) q = q.ilike('order_name', `%${st.q.replace(/[%_\\]/g, '')}%`);
+      if (st.only === 'loss') q = q.lt('profit', 0);
+      if (st.only === 'returned') q = q.eq('outcome', 'returned');
+      if (st.only === 'expected') q = q.eq('status', 'expected');
+      return q.range(0, st.shown - 1);
+    };
+    let months, prod, reg, chan, ups, alerts, ord, last;
+    try {
+      const one = (p) => p.then((r) => { if (r.error) throw r.error; return r.data; });
+      [months, prod, reg, chan, ups, alerts, ord, last] = await Promise.all([
+        one(sb.from('v_s19_monthly').select('*').gte('month', since).order('month')),
+        all(() => sb.from('v_s19_by_product').select('*').gte('month', since).order('month').order('product_id')),
+        all(() => sb.from('v_s19_by_region').select('*').gte('month', since).order('month').order('governorate')),
+        one(sb.from('v_s19_by_channel').select('*').gte('month', since)),
+        one(sb.from('v_s19_upsell').select('*')),
+        one(sb.from('s22_alerts').select('title,first_at,details').like('key', 's19:%').is('resolved_at', null).order('first_at', { ascending: false })),
+        ordersQuery().then((r) => { if (r.error) throw r.error; return r; }),
+        one(sb.from('s19_order_profit').select('computed_at').order('computed_at', { ascending: false }).limit(1)),
+      ]);
+    } catch (e) { if (run === st.run) { el.innerHTML = head(C.errorBox('Could not load the profit page', e.message || String(e))); wire(); } return; }
+    if (run !== st.run) return;
+
+    const m0 = (v) => (v === null || v === undefined ? '—' : C.num(Math.round(Number(v))));
+    const pm = (v) => (v === null || v === undefined ? '—' : `<b class="${Number(v) < 0 ? 'tone-bad' : ''}">${m0(v)}</b>`);
+    const contribution = add(months, 'contribution_profit'), fixed = add(months, 'fixed_costs'), net = contribution - fixed;
+    const orders = add(months, 'orders'), open = add(months, 'open_orders'), avg = orders ? contribution / orders : 0;
+    const shipRes = add(months, 'shipping_charged') - add(months, 'shipping_cost');
+    const perMonth = months.length ? fixed / months.length : 0;
+
+    const kp = C.kpis([
+      { label: 'Profit from orders', value: C.money(contribution), hero: true, note: `${C.num(orders)} closed orders`, spark: months.map((r) => Math.max(0, Number(r.contribution_profit))) },
+      { label: 'Fixed costs', value: C.money(fixed), note: 'rent, salaries and other monthly costs' },
+      { label: 'Net profit', value: C.money(net), tone: net < 0 ? 'bad' : 'ok', note: 'after fixed costs' },
+      { label: 'Profit per order', value: C.money(avg), note: 'returned orders included' },
+      { label: 'Shipping result', value: C.money(shipRes), tone: shipRes < 0 ? 'bad' : 'ok', note: 'paid by customers minus paid to Bosta' },
+      { label: 'Break-even', value: avg > 0 ? C.num(Math.ceil(perMonth / avg)) : '—', unit: avg > 0 ? ' orders / month' : '', note: 'to cover fixed costs' },
+      { label: 'Still open', value: C.num(open), tone: 'wait', note: `expected ${C.money(add(months, 'open_expected_profit'))} if delivered` },
+    ]);
+
+    const warn = alerts.length ? C.panel('Losing money now', C.feed(alerts.map((a) => ({ tone: 'bad', when: C.date(a.first_at, false),
+      text: `**${a.title}** ${(a.details || []).slice(0, 5).map((d) => `${d.product || d.governorate || d.day} (${m0(d.profit ?? d.prof)} EGP)`).join(', ')}` })))) : '';
+
+    const where = [
+      ['Collected from customers', add(months, 'revenue')], ['Cost of goods', -add(months, 'cogs')], ['Bosta fees', -add(months, 'shipping_cost')],
+      ['Packaging', -add(months, 'packaging')], ['Card gateway fees', -add(months, 'gateway_fees')], ['Damaged or missing returns', -add(months, 'return_loss')],
+      ['Ads', -add(months, 'ad_share')], ['Profit from orders', contribution], ['Fixed costs', -fixed], ['Net profit', net],
+    ];
+    const wherePanel = C.panel('Where the money goes', C.table({ rows: where, columns: [
+      { label: '', html: (r) => (/profit/i.test(r[0]) ? `<b>${r[0]}</b>` : r[0]) },
+      { label: 'EGP', num: true, html: (r) => (r[0] === 'Ads' && !r[1] ? 'not counted yet' : /profit/i.test(r[0]) ? pm(r[1]) : m0(r[1] || 0)) },
+    ] }), 'Closed orders only');
+
+    const monthPanel = C.panel('By month', C.table({ rows: [...months].reverse(), columns: [
+      { label: 'Month', html: (r) => `<b>${monthName(r.month)}</b>` },
+      { label: 'Orders', num: true, html: (r) => m0(r.orders) },
+      { label: 'Returned', num: true, hideMobile: true, html: (r) => pct(r.returned, r.orders) },
+      { label: 'Collected', num: true, hideMobile: true, html: (r) => m0(r.revenue) },
+      { label: 'Shipping result', num: true, hideMobile: true, html: (r) => pm(r.shipping_charged - r.shipping_cost) },
+      { label: 'Order profit', num: true, html: (r) => pm(r.contribution_profit) },
+      { label: 'Fixed', num: true, hideMobile: true, html: (r) => m0(r.fixed_costs) },
+      { label: 'Net', num: true, html: (r) => pm(r.net_profit) },
+      { label: 'Break-even orders', num: true, hideMobile: true, html: (r) => m0(r.break_even_orders) },
+      { label: 'Open', num: true, hideMobile: true, html: (r) => m0(r.open_orders) },
+    ] }), 'Month the order was placed');
+
+    const P = group(prod, 'product_id').map((g) => { const rev = add(g, 'revenue'), p = add(g, 'profit'); return { product: g[0].product, units: add(g, 'units'), ret: add(g, 'returned_units'), rev, cogs: add(g, 'cogs'), ship: add(g, 'shipping_result'), p, margin: rev ? p / rev : null }; });
+    P.sort((a, b) => (st.psort === 'low' ? 1 : -1) * ((a.margin ?? -9) - (b.margin ?? -9)));
+    const prodPanel = C.panel(`Products (${P.filter((r) => r.p < 0).length} losing money)`, `<div style="margin-bottom:10px"><button class="btn" id="psort">${st.psort === 'low' ? 'Show best first' : 'Show worst first'}</button></div>` + C.table({ rows: st.allp ? P : P.slice(0, 12), empty: 'No closed orders in this period', columns: [
+      { label: 'Product', html: (r) => `<span dir="auto">${C.esc(r.product)}</span>` },
+      { label: 'Sold', num: true, hideMobile: true, html: (r) => m0(r.units - r.ret) },
+      { label: 'Returned', num: true, hideMobile: true, html: (r) => m0(r.ret) },
+      { label: 'Sales', num: true, hideMobile: true, html: (r) => m0(r.rev) },
+      { label: 'Margin on goods', num: true, hideMobile: true, html: (r) => pct(r.rev - r.cogs, r.rev) },
+      { label: 'Shipping result', num: true, hideMobile: true, html: (r) => pm(r.ship) },
+      { label: 'Profit', num: true, html: (r) => pm(r.p) },
+      { label: 'Real margin', num: true, html: (r) => `<span class="${r.p < 0 ? 'tone-bad' : ''}">${pct(r.p, r.rev)}</span>` },
+    ] }) + (P.length > 12 ? `<div style="margin-top:10px"><button class="btn" id="allp">${st.allp ? 'Show fewer' : `Show all ${P.length}`}</button></div>` : ''),
+      'Shared costs are split by each product’s part of the order');
+
+    const R = group(reg, 'governorate').map((g) => { const o = add(g, 'orders'), p = add(g, 'profit'); return { g: g[0].governorate, o, d: add(g, 'delivered'), ship: add(g, 'shipping_result'), rc: add(g, 'returns_cost'), p, ppo: p / o }; }).sort((a, b) => a.ppo - b.ppo);
+    const regPanel = C.panel(`Regions (${R.filter((r) => r.p < 0).length} losing money)`, C.table({ rows: R, empty: 'No closed orders in this period', columns: [
+      { label: 'Governorate', html: (r) => C.esc(r.g) },
+      { label: 'Orders', num: true, html: (r) => m0(r.o) },
+      { label: 'Delivered', num: true, html: (r) => pct(r.d, r.o) },
+      { label: 'Shipping result', num: true, hideMobile: true, html: (r) => pm(r.ship) },
+      { label: 'Lost on returns', num: true, hideMobile: true, html: (r) => m0(r.rc) },
+      { label: 'Profit', num: true, hideMobile: true, html: (r) => pm(r.p) },
+      { label: 'Per order', num: true, html: (r) => pm(r.ppo) },
+    ] }), 'Worst first, by profit per order');
+
+    const K = group(chan, 'channel').map((g) => ({ c: CH[g[0].channel] || g[0].channel, o: add(g, 'orders'), ret: add(g, 'returned'), p: add(g, 'profit') })).sort((a, b) => b.p - a.p);
+    const chanPanel = C.panel('Sales channels', C.table({ rows: K, empty: 'No closed orders in this period', columns: [
+      { label: 'Channel', html: (r) => C.esc(r.c) }, { label: 'Orders', num: true, html: (r) => m0(r.o) },
+      { label: 'Returned', num: true, hideMobile: true, html: (r) => pct(r.ret, r.o) }, { label: 'Profit', num: true, html: (r) => pm(r.p) },
+      { label: 'Per order', num: true, html: (r) => pm(r.p / r.o) },
+    ] }));
+    const upPanel = C.panel('Add-on offer in chat (to reach free shipping)', C.table({ rows: Object.keys(UP).map((k) => ups.find((u) => u.upsell === k)).filter(Boolean), empty: 'No chat orders yet', columns: [
+      { label: 'Offer', html: (r) => UP[r.upsell] }, { label: 'Orders', num: true, html: (r) => m0(r.orders) },
+      { label: 'Avg order', num: true, hideMobile: true, html: (r) => m0(r.avg_order) }, { label: 'Avg shipping result', num: true, hideMobile: true, html: (r) => pm(r.avg_shipping_result) },
+      { label: 'Avg profit', num: true, html: (r) => pm(r.avg_profit) },
+    ] }), 'Chat orders, all time');
+
+    const opt = [['', 'All orders'], ['loss', 'Losing money'], ['returned', 'Returned'], ['expected', 'Not closed yet']];
+    const ordPanel = C.panel('Every order', `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px"><select class="input" id="only" style="max-width:190px">${opt.map(([v, l]) => `<option value="${v}"${v === st.only ? ' selected' : ''}>${l}</option>`).join('')}</select><input class="input" id="oq" type="search" placeholder="Order #" value="${C.esc(st.q)}" style="max-width:150px"></div>` + C.table({ rows: ord.data, empty: 'No orders for this filter', columns: [
+      { label: 'Order', html: (r) => `<b>${C.esc(r.order_name)}</b>` },
+      { label: 'Placed', hideMobile: true, html: (r) => C.esc(C.date(r.created_at, false)) },
+      { label: 'Region', hideMobile: true, html: (r) => C.esc(r.governorate) },
+      { label: 'Collected', num: true, hideMobile: true, html: (r) => m0(r.revenue) },
+      { label: 'Goods', num: true, hideMobile: true, html: (r) => m0(r.cogs) },
+      { label: 'Bosta', num: true, hideMobile: true, html: (r) => m0(Number(r.shipping_cost) + Number(r.cod_fee)) },
+      { label: 'Packaging', num: true, hideMobile: true, html: (r) => m0(r.packaging) },
+      { label: 'Expected', num: true, hideMobile: true, html: (r) => m0(r.expected_profit) },
+      { label: 'Actual', num: true, html: (r) => pm(r.actual_profit) },
+      { label: '', html: (r) => (r.status === 'expected' ? C.status('Not closed yet', 'wait') : r.outcome === 'returned' ? C.status('Returned', 'bad') : C.status('Delivered', 'ok')) },
+    ] }) + (ord.count > ord.data.length ? `<div style="margin-top:10px"><button class="btn" id="more">Show more (${C.num(ord.count - ord.data.length)} left)</button></div>` : ''),
+      'Expected = at order time. Actual = after the Bosta sheet.');
+
+    const chart = C.panel('Order profit by month', C.barChart(months.map((r) => Math.max(0, Math.round(r.contribution_profit))), months.map((r) => monthName(r.month))), last.length ? `Updated ${C.esc(C.date(last[0].computed_at))}` : '');
+    el.innerHTML = head(kp + warn + chart + wherePanel + monthPanel + prodPanel + regPanel + chanPanel + upPanel + ordPanel);
+    wire();
+    const on = (id, ev, fn) => { const x = el.querySelector(id); if (x) x[ev] = fn; };
+    const redo = () => { const y = window.scrollY; this.render(el, ctx).then(() => window.scrollTo(0, y)); };
+    on('#psort', 'onclick', () => { st.psort = st.psort === 'low' ? 'high' : 'low'; redo(); });
+    on('#allp', 'onclick', () => { st.allp = !st.allp; redo(); });
+    on('#only', 'onchange', (e) => { st.only = e.target.value; st.shown = PAGE; redo(); });
+    on('#oq', 'onkeydown', (e) => { if (e.key === 'Enter') { st.q = e.target.value.trim(); st.shown = PAGE; redo(); } });
+    on('#more', 'onclick', () => { st.shown += PAGE; redo(); });
   },
 };
