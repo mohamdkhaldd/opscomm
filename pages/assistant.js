@@ -23,15 +23,26 @@ export default {
     const draw = () => { log.innerHTML = chat.length ? chat.map(bubble).join('') : '<div class="empty">No questions yet</div>'; log.scrollTop = log.scrollHeight; };
     draw();
     if (!url) { el.querySelector('#m').textContent = 'The assistant address is missing in Settings.'; go.disabled = true; return; }
+    // the connection to the laptop can drop after the question arrived: the answer is saved, so read it from the database
+    const saved = async (text, from, seconds) => {
+      for (let i = 0; i < seconds / 2; i++) {
+        await new Promise((ok) => setTimeout(ok, 2000));
+        const { data } = await sb.from('s21_chats').select('answer,calls').eq('question', text).gte('created_at', from).order('id', { ascending: false }).limit(1);
+        if (data && data[0]) return data[0];
+      }
+      return null;
+    };
     const ask = async (text) => {
       text = text.trim(); if (!text || go.disabled) return;
       const m = { q: text }, history = chat.slice(-3).filter((c) => !c.bad).map((c) => ({ q: c.q, calls: c.calls }));
-      chat.push(m); q.value = ''; go.disabled = true; draw();
+      const t0 = new Date(Date.now() - 5000).toISOString(); chat.push(m); q.value = ''; go.disabled = true; draw();
       try {
         const { data } = await sb.auth.getSession();
         const send = () => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session.access_token}`, 'ngrok-skip-browser-warning': '1' }, body: JSON.stringify({ question: text, history }) });
-        const r = await send().catch(() => new Promise((ok) => setTimeout(ok, 1500)).then(send)); // one retry: the laptop connection drops now and then
-        const j = await r.json(); m.a = j.answer || 'حصلت مشكلة. جرّب تاني.'; m.calls = j.calls; m.bad = !r.ok || !j.answer;
+        const r = await send().catch(() => null);
+        const j = r ? await r.json() : (await saved(text, t0, 8)) || (await send().then((x) => x.json()).catch(() => saved(text, t0, 30)));
+        if (!j) throw new Error('no answer');
+        m.a = j.answer || 'حصلت مشكلة. جرّب تاني.'; m.calls = j.calls; m.bad = !!j.error || !j.answer;
       } catch { m.a = 'مش قادر أوصل للمساعد. اتأكد إن اللابتوب وأوبس كوم شغالين.'; m.bad = true; }
       go.disabled = false; draw(); q.focus();
     };
