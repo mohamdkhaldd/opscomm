@@ -29,7 +29,8 @@ export default {
       chat.push(m); q.value = ''; go.disabled = true; draw();
       try {
         const { data } = await sb.auth.getSession();
-        const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session.access_token}`, 'ngrok-skip-browser-warning': '1' }, body: JSON.stringify({ question: text, history }) });
+        const send = () => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session.access_token}`, 'ngrok-skip-browser-warning': '1' }, body: JSON.stringify({ question: text, history }) });
+        const r = await send().catch(() => new Promise((ok) => setTimeout(ok, 1500)).then(send)); // one retry: the laptop connection drops now and then
         const j = await r.json(); m.a = j.answer || 'حصلت مشكلة. جرّب تاني.'; m.calls = j.calls; m.bad = !r.ok || !j.answer;
       } catch { m.a = 'مش قادر أوصل للمساعد. اتأكد إن اللابتوب وأوبس كوم شغالين.'; m.bad = true; }
       go.disabled = false; draw(); q.focus();
