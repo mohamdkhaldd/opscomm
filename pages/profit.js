@@ -77,10 +77,15 @@ export default {
     const shipRes = add(months, 'shipping_charged') - add(months, 'shipping_cost');
     const perMonth = months.length ? (fixed + adsPaid) / months.length : 0;
 
+    // ads per order: only months that have ad payments, so months without entries do not pull the average down
+    const adM = months.filter((r) => Number(r.ads_paid) > 0), adO = add(adM, 'orders') + add(adM, 'open_orders'), adD = add(adM, 'delivered'), cpo = adO ? add(adM, 'ads_paid') / adO : null;
+    const closedM = add(adM, 'orders'), leftAfter = cpo !== null && closedM ? add(adM, 'contribution_profit') / closedM - cpo : null;
     const kp = C.kpis([
       { label: 'Profit from orders', value: C.money(contribution), hero: true, note: `${C.num(orders)} closed orders`, spark: months.map((r) => Math.max(0, Number(r.contribution_profit))) },
       { label: 'Fixed costs', value: C.money(fixed), note: 'rent, salaries and other monthly costs' },
       { label: 'Ads paid', value: C.money(adsPaid), note: adsPaid ? 'from your ad payments' : 'no payments written yet' },
+      { label: 'Ads cost per order', value: cpo === null ? '—' : C.money(cpo), note: cpo === null ? 'write your ad payments first' : `${adD ? C.money(add(adM, 'ads_paid') / adD) + ' per delivered order' : 'nothing delivered yet'}` },
+      { label: 'Left per order after ads', value: leftAfter === null ? '—' : C.money(leftAfter), tone: leftAfter === null ? 'info' : leftAfter < 0 ? 'bad' : 'ok', note: 'before fixed costs' },
       { label: 'Net profit', value: C.money(net), tone: net < 0 ? 'bad' : 'ok', note: 'after ads and fixed costs' },
       { label: 'Profit per order', value: C.money(avg), note: 'returned orders included' },
       { label: 'Shipping result', value: C.money(shipRes), tone: shipRes < 0 ? 'bad' : 'ok', note: 'paid by customers minus paid to Bosta' },
@@ -109,6 +114,7 @@ export default {
       { label: 'Shipping result', num: true, hideMobile: true, html: (r) => pm(r.shipping_charged - r.shipping_cost) },
       { label: 'Order profit', num: true, html: (r) => pm(r.contribution_profit) },
       { label: 'Ads', num: true, hideMobile: true, html: (r) => m0(r.ads_paid) },
+      { label: 'Ads / order', num: true, hideMobile: true, html: (r) => (Number(r.ads_paid) && r.orders + r.open_orders ? m0(r.ads_paid / (r.orders + r.open_orders)) : '—') },
       { label: 'Fixed', num: true, hideMobile: true, html: (r) => m0(r.fixed_costs) },
       { label: 'Net', num: true, html: (r) => pm(r.net_profit) },
       { label: 'Break-even orders', num: true, hideMobile: true, html: (r) => m0(r.break_even_orders) },
@@ -156,9 +162,12 @@ export default {
     const retPanel = C.panel(`Returned orders: what came back? (${C.num(rets.count)} ${st.rall ? 'in total' : 'to check'})`, `<div class="sub" style="margin-bottom:10px">Everything fine: you lose shipping and the box only. Damaged or missing pieces: their cost is added to the loss.</div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px"><input class="input" id="rq" type="search" placeholder="Order #" value="${C.esc(st.rq)}" style="max-width:150px"><button class="btn" id="rall">${st.rall ? 'Only not checked' : 'Show checked ones too'}</button></div>` + C.table({ rows: rets.data, empty: 'No returned orders here', columns: [
       { label: 'Order', html: (r) => `<b>${C.esc(r.order_name)}</b><div class="sub">${C.esc(C.date(r.completed_at, false))}</div>` },
-      { label: 'Damaged / missing pieces', html: (r) => (r.items || []).map((i, l) => `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:3px 0"><input class="input" type="number" min="0" max="${Number(i.quantity)}" data-ret="${r.order_id}" data-l="${l}" data-w="damaged" value="${cnt(r, l, 'damaged')}" placeholder="Damaged" style="width:122px"><input class="input" type="number" min="0" max="${Number(i.quantity)}" data-ret="${r.order_id}" data-l="${l}" data-w="missing" value="${cnt(r, l, 'missing')}" placeholder="Missing" style="width:122px"><span dir="auto">${C.esc(i.title)} × ${C.num(i.quantity)}</span></div>`).join('') },
+      { label: 'How many of each came back', html: (r) => (r.items || []).map((i, l) => { const q = Number(i.quantity), sent = r.checked, d = Number(cnt(r, l, 'damaged') || 0), m = Number(cnt(r, l, 'missing') || 0);
+        const box = (w, v, t) => `<label style="display:inline-flex;gap:5px;align-items:center" class="sub">${t}<input class="input" type="number" min="0" max="${q}" step="1" data-ret="${r.order_id}" data-l="${l}" data-w="${w}" data-q="${q}" value="${v}" style="width:68px"></label>`;
+        return `<div style="padding:6px 0"><div dir="auto" style="margin-bottom:4px">${C.esc(i.title)} <b>× ${C.num(q)}</b></div><div style="display:flex;gap:12px;flex-wrap:wrap">${box('fine', sent ? q - d - m : '', 'Fine')}${box('damaged', sent ? d : '', 'Damaged')}${box('missing', sent ? m : '', 'Missing')}</div></div>`; }).join('') },
+      { label: 'Bosta + box', num: true, hideMobile: true, html: (r) => m0(Number(r.shipping_cost) + Number(r.packaging)) },
       { label: 'Goods lost', num: true, hideMobile: true, html: (r) => m0(r.return_loss) },
-      { label: 'Result', num: true, html: (r) => pm(r.actual_profit) },
+      { label: 'This order cost you', num: true, html: (r) => pm(r.actual_profit) },
       { label: '', html: (r) => `${r.checked ? C.status('Checked', 'ok') + '<br>' : ''}<button class="btn" data-ret-ok="${r.order_id}">All fine</button> <button class="btn primary" data-ret-save="${r.order_id}">Save</button>${r.checked ? ` <button class="btn" data-ret-undo="${r.order_id}">Undo</button>` : ''}<div class="sub" data-ret-msg="${r.order_id}"></div>` },
     ] }) + (rets.count > rets.data.length ? `<div style="margin-top:10px"><button class="btn" id="rmore">Show more (${C.num(rets.count - rets.data.length)} left)</button></div>` : ''), 'Orders not checked use the product setting: can it be sold again?');
 
@@ -197,12 +206,21 @@ export default {
     };
     el.querySelectorAll('[data-ret-ok]').forEach((b) => { b.onclick = () => saveRet(b.dataset.retOk, []); });
     el.querySelectorAll('[data-ret-undo]').forEach((b) => { b.onclick = () => saveRet(b.dataset.retUndo, null); });
+    const lines = (id) => { const m = {}; el.querySelectorAll(`input[data-ret="${id}"]`).forEach((i) => { (m[i.dataset.l] ||= { q: Number(i.dataset.q) })[i.dataset.w] = i; }); return m; };
+    // Fine fills itself with what is left, until someone types in it
+    el.querySelectorAll('input[data-ret]').forEach((i) => { i.oninput = () => {
+      if (i.dataset.w === 'fine') { i.dataset.typed = i.value === '' ? '' : '1'; return; }
+      const x = lines(i.dataset.ret)[i.dataset.l]; if (!x.fine.dataset.typed) x.fine.value = Math.max(0, x.q - Number(x.damaged.value || 0) - Number(x.missing.value || 0));
+    }; });
     el.querySelectorAll('[data-ret-save]').forEach((b) => { b.onclick = () => {
-      const m = {};
-      el.querySelectorAll(`input[data-ret="${b.dataset.retSave}"]`).forEach((i) => { (m[i.dataset.l] ||= { line: Number(i.dataset.l), damaged: 0, missing: 0 })[i.dataset.w] = Number(i.value || 0); });
-      const items = Object.values(m).filter((x) => x.damaged || x.missing);
-      if (!items.length) { const msg = el.querySelector(`[data-ret-msg="${b.dataset.retSave}"]`); msg.className = 'sub tone-bad'; msg.textContent = 'Write how many, or press All fine'; return; }
-      saveRet(b.dataset.retSave, items);
+      const id = b.dataset.retSave, msg = el.querySelector(`[data-ret-msg="${id}"]`), items = [];
+      for (const [l, x] of Object.entries(lines(id))) {
+        const v = (k) => Number(x[k].value || 0), empty = !x.fine.value && !x.damaged.value && !x.missing.value;
+        const it = { line: Number(l), fine: v('fine'), damaged: v('damaged'), missing: v('missing') };
+        if (empty || it.fine + it.damaged + it.missing !== x.q) { msg.className = 'sub tone-bad'; msg.textContent = empty ? 'Fill every product, or press All fine' : `Fine + Damaged + Missing must be ${x.q}`; x.fine.focus(); return; }
+        items.push(it);
+      }
+      saveRet(id, items);
     }; });
     on('#more', 'onclick', () => { st.shown += PAGE; redo(); });
   },
