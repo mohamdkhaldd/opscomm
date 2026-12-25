@@ -173,7 +173,7 @@ export default {
       { label: 'Goods lost', num: true, hideMobile: true, html: (r) => m0(r.return_loss) },
       { label: 'This order cost you', num: true, html: (r) => pm(r.actual_profit) },
       { label: '', html: (r) => `${r.checked ? C.status('Checked', 'ok') + '<br>' : ''}<button class="btn" data-ret-ok="${r.order_id}">All fine</button> <button class="btn primary" data-ret-save="${r.order_id}">Save</button>${r.checked ? ` <button class="btn" data-ret-undo="${r.order_id}">Undo</button>` : ''}<div class="sub" data-ret-msg="${r.order_id}"></div>` },
-    ] }) + (rets.count > rets.data.length ? `<div style="margin-top:10px"><button class="btn" id="rmore">Show more (${C.num(rets.count - rets.data.length)} left)</button></div>` : ''), 'Orders not checked use the product setting: can it be sold again?');
+    ] }) + (rets.count > rets.data.length ? `<div style="margin-top:10px"><button class="btn" id="rmore">Show more (${C.num(rets.count - rets.data.length)} left)</button></div>` : ''), 'Not checked yet = counted as all fine');
 
     const opt = [['', 'All orders'], ['loss', 'Losing money'], ['returned', 'Returned'], ['expected', 'Not closed yet']];
     const ordPanel = C.panel('Every order', `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px"><select class="input" id="only" style="max-width:190px">${opt.map(([v, l]) => `<option value="${v}"${v === st.only ? ' selected' : ''}>${l}</option>`).join('')}</select><input class="input" id="oq" type="search" placeholder="Order #" value="${C.esc(st.q)}" style="max-width:150px"></div>` + C.table({ rows: ord.data, empty: 'No orders for this filter', columns: [

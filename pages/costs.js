@@ -8,17 +8,16 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' 
 export async function costsTab(el, ctx) {
   const { sb, C, isAdmin } = ctx, now = today(), dis = isAdmin ? '' : 'disabled';
   el.innerHTML = C.loading();
-  let ps, ss, fixed, box, rates, prods, res, queue, ads;
+  let ps, ss, fixed, box, rates, prods, queue, ads;
   try {
     const q = (p) => p.then((r) => { if (r.error) throw r.error; return r.data; });
-    [ps, ss, fixed, box, rates, prods, res, queue, ads] = await Promise.all([
+    [ps, ss, fixed, box, rates, prods, queue, ads] = await Promise.all([
       q(sb.from('platform_settings').select('key,value').in('key', ['s18_gateway_fee_pct', 's18_transfer_fee'])),
       q(sb.from('s19_settings').select('key,value')),
       q(sb.from('s19_costs').select('*').neq('type', 'packaging_per_order').or(`valid_to.is.null,valid_to.gte.${now}`).order('amount', { ascending: false })),
       q(sb.from('s18_packaging_prices').select('size,price,valid_from').order('valid_from')),
       q(sb.from('s18_bosta_rates').select('dropoff_city,package_size,shipping_fee,valid_from').order('valid_from', { ascending: false }).limit(1000)),
       q(sb.from('products').select('shopify_variant_id,shopify_product_id,title,price,cost_per_item').order('title').limit(1000)),
-      q(sb.from('s19_product_settings').select('*')),
       q(sb.from('s19_cost_queue').select('shopify_variant_id,status,error').in('status', ['pending', 'failed'])),
       q(sb.from('s19_ad_payments').select('*').order('paid_on', { ascending: false }).order('id', { ascending: false }).limit(1000)),
     ]);
@@ -29,7 +28,6 @@ export async function costsTab(el, ctx) {
   const rateNow = {}; for (const r of rates) if (r.valid_from <= now) rateNow[`${r.dropoff_city}|${r.package_size}`] ??= Number(r.shipping_fee);
   const cities = [...new Set(rates.map((r) => r.dropoff_city))].filter((c) => c !== 'Minya').sort((a, b) => (CITY[a] || a).localeCompare(CITY[b] || b));
   const later = [...new Set([...box, ...rates].map((r) => r.valid_from).filter((d) => d > now))].sort();
-  const canSell = (pid) => { const r = res.find((x) => String(x.shopify_product_id) === String(pid)); return r ? r.resellable : S.returned_food_resellable !== false; };
   const inp = (key, val, w = 110, extra = '') => `<input class="input" type="number" step="0.01" min="0" data-k="${C.esc(key)}" data-was="${val ?? ''}" value="${val ?? ''}" style="max-width:${w}px" ${dis} ${extra}>`;
   const flex = (h) => `<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end">${h}</div>`;
   const lab = (t, h) => `<label>${C.esc(t)}<br>${h}</label>`;
@@ -60,12 +58,10 @@ export async function costsTab(el, ctx) {
   'These have no start date: they apply to old orders too');
   const ratePanel = C.panel('Bosta shipping price (without VAT)', (isAdmin ? `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px"><span class="sub">Same price everywhere?</span>${SIZES.map(([z, l]) => `<input class="input" type="number" min="0" step="0.01" data-all="${z}" placeholder="${l}" style="max-width:110px">`).join('')}<button class="btn" type="button" id="rt-all">Fill all governorates</button></div>` : '')
     + C.table({ rows: cities, columns: [{ label: 'Governorate', html: (c) => C.esc(CITY[c] || c) }, ...SIZES.map(([z, l]) => ({ label: l, html: (c) => inp(`rate|${c}|${z}`, rateNow[`${c}|${z}`], 100) }))] }), 'From your Bosta contract');
-  const seen = new Set();
   const prodPanel = C.panel(`Products (${prods.length})`, `<input class="input" id="pr-q" type="search" placeholder="Find a product" style="max-width:260px;margin-bottom:12px">` + C.table({ rows: prods, columns: [
     { label: 'Product', html: (p) => `<span dir="auto" data-title>${C.esc(p.title)}</span>` }, { label: 'Price', num: true, hideMobile: true, html: (p) => C.num(p.price) },
     { label: 'Your cost', html: (p) => { const w = queue.find((x) => x.shopify_variant_id === p.shopify_variant_id); return inp(`cost|${p.shopify_variant_id}`, p.cost_per_item, 110, `data-price="${p.price}"`) + (w ? `<div class="sub ${w.status === 'failed' ? 'tone-bad' : ''}">${w.status === 'failed' ? 'Shopify refused: ' + C.esc(w.error || '') : 'on its way to Shopify'}</div>` : ''); } },
     { label: 'Margin', num: true, html: (p) => `<span data-m="${p.shopify_variant_id}"></span>` },
-    { label: 'If returned, sell again', html: (p) => { if (seen.has(p.shopify_product_id)) return '<span class="sub">same product</span>'; seen.add(p.shopify_product_id); const on = canSell(p.shopify_product_id); return `<label style="display:inline-flex;gap:6px;align-items:center;cursor:pointer;padding:6px 0"><input type="checkbox" data-rs="${p.shopify_product_id}" data-was="${on}" ${on ? 'checked' : ''} ${dis}> Yes</label>`; } },
   ] }), 'A new cost counts for new orders and is also saved in Shopify');
   const bar = isAdmin ? `<div style="position:sticky;bottom:0;z-index:5;background:var(--card);border:1px solid var(--line);border-radius:var(--r-sm);padding:12px 16px;display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:var(--gap)">
     <label style="display:flex;gap:10px;align-items:center">New prices start on <input class="input" type="date" id="c-from" value="${now}" style="max-width:170px;display:inline-block"></label><button class="btn primary" id="c-save" disabled>Save</button><span class="sub" id="c-msg">Nothing changed</span></div>` : '';
@@ -75,7 +71,7 @@ export async function costsTab(el, ctx) {
   const $ = (s) => el.querySelector(s), $$ = (s) => [...el.querySelectorAll(s)];
   const removed = [];
   const collect = () => {
-    const p = { fixed: [...removed], box: {}, fees: {}, rates: [], products: [], resell: [] }; let n = removed.length, bad = '';
+    const p = { fixed: [...removed], box: {}, fees: {}, rates: [], products: [] }; let n = removed.length, bad = '';
     for (const r of $$('.fx')) {
       const name = r.querySelector('[data-fn]').value.trim(), a = r.querySelector('[data-fa]').value, id = r.dataset.id;
       if (id ? name !== r.dataset.wasName || Number(a) !== Number(r.dataset.was) || a === '' : name || a) {
@@ -91,7 +87,6 @@ export async function costsTab(el, ctx) {
       if (t === 'box' || t === 'fees') p[t][a] = v; else if (t === 'rate') p.rates.push({ city: a, size: b, fee: v }); else p.products.push({ variant_id: Number(a), cost: v });
       n++;
     }
-    for (const c of $$('[data-rs]')) if (String(c.checked) !== c.dataset.was) { p.resell.push({ product_id: Number(c.dataset.rs), resellable: c.checked }); n++; }
     return { p, n, bad };
   };
   const paint = () => {
