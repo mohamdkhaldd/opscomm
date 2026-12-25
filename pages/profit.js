@@ -25,10 +25,10 @@ async function all(q) {
 export default {
   async render(el, ctx) {
     const { sb, C, page, isAdmin } = ctx;
-    const st = (ctx.state.profit ||= { range: 2, psort: 'low', allp: false, q: '', only: '', shown: PAGE });
+    const st = (ctx.state.profit ||= { range: 2, psort: 'low', allp: false, q: '', only: '', shown: PAGE, rshown: 10, rall: false, rq: '' });
     const run = (st.run = (st.run || 0) + 1); // a newer click wins over a slower older load
-    const head = (x = '') => C.pageHead(page.title, 'What is really left from every order after goods, Bosta, packaging and returns. Before ads.',
-      isAdmin ? '<button class="btn" id="rf">Recalculate now</button>' : '', page.group) + `<div style="margin-bottom:12px">${C.seg(RANGES.map((r) => r[0]), st.range)}</div><div id="rf-msg" class="sub" hidden></div>` + x;
+    const head = (x = '') => C.pageHead(page.title, 'What is really left from every order after goods, Bosta, packaging and returns. Ads come off the month, not the single order.',
+      '<a class="btn" href="#/settings">Costs & ads</a>' + (isAdmin ? ' <button class="btn" id="rf">Recalculate now</button>' : ''), page.group) + `<div style="margin-bottom:12px">${C.seg(RANGES.map((r) => r[0]), st.range)}</div><div id="rf-msg" class="sub" hidden></div>` + x;
     const wire = () => {
       el.querySelectorAll('[data-seg]').forEach((b) => { b.onclick = () => { st.range = Number(b.dataset.seg); st.shown = PAGE; this.render(el, ctx); }; });
       const b = el.querySelector('#rf');
@@ -52,10 +52,11 @@ export default {
       if (st.only === 'expected') q = q.eq('status', 'expected');
       return q.range(0, st.shown - 1);
     };
-    let months, prod, reg, chan, ups, alerts, ord, last;
+    const returnsQuery = () => { let q = sb.from('v_s19_returns').select('*', { count: 'exact' }).gte('month', since); if (!st.rall) q = q.eq('checked', false); if (st.rq) q = q.ilike('order_name', `%${st.rq.replace(/[%_\\]/g, '')}%`); return q.order('completed_at', { ascending: false }).order('order_id').range(0, st.rshown - 1); };
+    let months, prod, reg, chan, ups, alerts, ord, last, rets;
     try {
       const one = (p) => p.then((r) => { if (r.error) throw r.error; return r.data; });
-      [months, prod, reg, chan, ups, alerts, ord, last] = await Promise.all([
+      [months, prod, reg, chan, ups, alerts, ord, last, rets] = await Promise.all([
         one(sb.from('v_s19_monthly').select('*').gte('month', since).order('month')),
         all(() => sb.from('v_s19_by_product').select('*').gte('month', since).order('month').order('product_id')),
         all(() => sb.from('v_s19_by_region').select('*').gte('month', since).order('month').order('governorate')),
@@ -64,24 +65,26 @@ export default {
         one(sb.from('s22_alerts').select('title,first_at,details').like('key', 's19:%').is('resolved_at', null).order('first_at', { ascending: false })),
         ordersQuery().then((r) => { if (r.error) throw r.error; return r; }),
         one(sb.from('s19_order_profit').select('computed_at').order('computed_at', { ascending: false }).limit(1)),
+        returnsQuery().then((r) => { if (r.error) throw r.error; return r; }),
       ]);
     } catch (e) { if (run === st.run) { el.innerHTML = head(C.errorBox('Could not load the profit page', e.message || String(e))); wire(); } return; }
     if (run !== st.run) return;
 
     const m0 = (v) => (v === null || v === undefined ? '—' : C.num(Math.round(Number(v))));
     const pm = (v) => (v === null || v === undefined ? '—' : `<b class="${Number(v) < 0 ? 'tone-bad' : ''}">${m0(v)}</b>`);
-    const contribution = add(months, 'contribution_profit'), fixed = add(months, 'fixed_costs'), net = contribution - fixed;
+    const contribution = add(months, 'contribution_profit'), fixed = add(months, 'fixed_costs'), adsPaid = add(months, 'ads_paid'), net = contribution - fixed - adsPaid;
     const orders = add(months, 'orders'), open = add(months, 'open_orders'), avg = orders ? contribution / orders : 0;
     const shipRes = add(months, 'shipping_charged') - add(months, 'shipping_cost');
-    const perMonth = months.length ? fixed / months.length : 0;
+    const perMonth = months.length ? (fixed + adsPaid) / months.length : 0;
 
     const kp = C.kpis([
       { label: 'Profit from orders', value: C.money(contribution), hero: true, note: `${C.num(orders)} closed orders`, spark: months.map((r) => Math.max(0, Number(r.contribution_profit))) },
       { label: 'Fixed costs', value: C.money(fixed), note: 'rent, salaries and other monthly costs' },
-      { label: 'Net profit', value: C.money(net), tone: net < 0 ? 'bad' : 'ok', note: 'after fixed costs' },
+      { label: 'Ads paid', value: C.money(adsPaid), note: adsPaid ? 'from your ad payments' : 'no payments written yet' },
+      { label: 'Net profit', value: C.money(net), tone: net < 0 ? 'bad' : 'ok', note: 'after ads and fixed costs' },
       { label: 'Profit per order', value: C.money(avg), note: 'returned orders included' },
       { label: 'Shipping result', value: C.money(shipRes), tone: shipRes < 0 ? 'bad' : 'ok', note: 'paid by customers minus paid to Bosta' },
-      { label: 'Break-even', value: avg > 0 ? C.num(Math.ceil(perMonth / avg)) : '—', unit: avg > 0 ? ' orders / month' : '', note: 'to cover fixed costs' },
+      { label: 'Break-even', value: avg > 0 ? C.num(Math.ceil(perMonth / avg)) : '—', unit: avg > 0 ? ' orders / month' : '', note: 'to cover fixed costs and ads' },
       { label: 'Still open', value: C.num(open), tone: 'wait', note: `expected ${C.money(add(months, 'open_expected_profit'))} if delivered` },
     ]);
 
@@ -91,11 +94,11 @@ export default {
     const where = [
       ['Collected from customers', add(months, 'revenue')], ['Cost of goods', -add(months, 'cogs')], ['Bosta fees', -add(months, 'shipping_cost')],
       ['Packaging', -add(months, 'packaging')], ['Card gateway fees', -add(months, 'gateway_fees')], ['Damaged or missing returns', -add(months, 'return_loss')],
-      ['Ads', -add(months, 'ad_share')], ['Profit from orders', contribution], ['Fixed costs', -fixed], ['Net profit', net],
+      ...(add(months, 'ad_share') ? [['Ads linked to orders', -add(months, 'ad_share')]] : []), ['Profit from orders', contribution], ['Ads you paid', -adsPaid], ['Fixed costs', -fixed], ['Net profit', net],
     ];
     const wherePanel = C.panel('Where the money goes', C.table({ rows: where, columns: [
       { label: '', html: (r) => (/profit/i.test(r[0]) ? `<b>${r[0]}</b>` : r[0]) },
-      { label: 'EGP', num: true, html: (r) => (r[0] === 'Ads' && !r[1] ? 'not counted yet' : /profit/i.test(r[0]) ? pm(r[1]) : m0(r[1] || 0)) },
+      { label: 'EGP', num: true, html: (r) => (/profit/i.test(r[0]) ? pm(r[1]) : m0(r[1] || 0)) },
     ] }), 'Closed orders only');
 
     const monthPanel = C.panel('By month', C.table({ rows: [...months].reverse(), columns: [
@@ -105,6 +108,7 @@ export default {
       { label: 'Collected', num: true, hideMobile: true, html: (r) => m0(r.revenue) },
       { label: 'Shipping result', num: true, hideMobile: true, html: (r) => pm(r.shipping_charged - r.shipping_cost) },
       { label: 'Order profit', num: true, html: (r) => pm(r.contribution_profit) },
+      { label: 'Ads', num: true, hideMobile: true, html: (r) => m0(r.ads_paid) },
       { label: 'Fixed', num: true, hideMobile: true, html: (r) => m0(r.fixed_costs) },
       { label: 'Net', num: true, html: (r) => pm(r.net_profit) },
       { label: 'Break-even orders', num: true, hideMobile: true, html: (r) => m0(r.break_even_orders) },
@@ -148,6 +152,16 @@ export default {
       { label: 'Avg profit', num: true, html: (r) => pm(r.avg_profit) },
     ] }), 'Chat orders, all time');
 
+    const cnt = (r, l, k) => ((r.check_items || []).find((x) => x.line === l) || {})[k] || '';
+    const retPanel = C.panel(`Returned orders: what came back? (${C.num(rets.count)} ${st.rall ? 'in total' : 'to check'})`, `<div class="sub" style="margin-bottom:10px">Everything fine: you lose shipping and the box only. Damaged or missing pieces: their cost is added to the loss.</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px"><input class="input" id="rq" type="search" placeholder="Order #" value="${C.esc(st.rq)}" style="max-width:150px"><button class="btn" id="rall">${st.rall ? 'Only not checked' : 'Show checked ones too'}</button></div>` + C.table({ rows: rets.data, empty: 'No returned orders here', columns: [
+      { label: 'Order', html: (r) => `<b>${C.esc(r.order_name)}</b><div class="sub">${C.esc(C.date(r.completed_at, false))}</div>` },
+      { label: 'Damaged / missing pieces', html: (r) => (r.items || []).map((i, l) => `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:3px 0"><input class="input" type="number" min="0" max="${Number(i.quantity)}" data-ret="${r.order_id}" data-l="${l}" data-w="damaged" value="${cnt(r, l, 'damaged')}" placeholder="Damaged" style="width:122px"><input class="input" type="number" min="0" max="${Number(i.quantity)}" data-ret="${r.order_id}" data-l="${l}" data-w="missing" value="${cnt(r, l, 'missing')}" placeholder="Missing" style="width:122px"><span dir="auto">${C.esc(i.title)} × ${C.num(i.quantity)}</span></div>`).join('') },
+      { label: 'Goods lost', num: true, hideMobile: true, html: (r) => m0(r.return_loss) },
+      { label: 'Result', num: true, html: (r) => pm(r.actual_profit) },
+      { label: '', html: (r) => `${r.checked ? C.status('Checked', 'ok') + '<br>' : ''}<button class="btn" data-ret-ok="${r.order_id}">All fine</button> <button class="btn primary" data-ret-save="${r.order_id}">Save</button>${r.checked ? ` <button class="btn" data-ret-undo="${r.order_id}">Undo</button>` : ''}<div class="sub" data-ret-msg="${r.order_id}"></div>` },
+    ] }) + (rets.count > rets.data.length ? `<div style="margin-top:10px"><button class="btn" id="rmore">Show more (${C.num(rets.count - rets.data.length)} left)</button></div>` : ''), 'Orders not checked use the product setting: can it be sold again?');
+
     const opt = [['', 'All orders'], ['loss', 'Losing money'], ['returned', 'Returned'], ['expected', 'Not closed yet']];
     const ordPanel = C.panel('Every order', `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px"><select class="input" id="only" style="max-width:190px">${opt.map(([v, l]) => `<option value="${v}"${v === st.only ? ' selected' : ''}>${l}</option>`).join('')}</select><input class="input" id="oq" type="search" placeholder="Order #" value="${C.esc(st.q)}" style="max-width:150px"></div>` + C.table({ rows: ord.data, empty: 'No orders for this filter', columns: [
       { label: 'Order', html: (r) => `<b>${C.esc(r.order_name)}</b>` },
@@ -164,7 +178,7 @@ export default {
       'Expected = at order time. Actual = after the Bosta sheet.');
 
     const chart = C.panel('Order profit by month', C.barChart(months.map((r) => Math.max(0, Math.round(r.contribution_profit))), months.map((r) => monthName(r.month))), last.length ? `Updated ${C.esc(C.date(last[0].computed_at))}` : '');
-    el.innerHTML = head(kp + warn + chart + wherePanel + monthPanel + prodPanel + regPanel + chanPanel + upPanel + ordPanel);
+    el.innerHTML = head(kp + warn + chart + wherePanel + monthPanel + prodPanel + regPanel + chanPanel + upPanel + retPanel + ordPanel);
     wire();
     const on = (id, ev, fn) => { const x = el.querySelector(id); if (x) x[ev] = fn; };
     const redo = () => { const y = window.scrollY; this.render(el, ctx).then(() => window.scrollTo(0, y)); };
@@ -172,6 +186,24 @@ export default {
     on('#allp', 'onclick', () => { st.allp = !st.allp; redo(); });
     on('#only', 'onchange', (e) => { st.only = e.target.value; st.shown = PAGE; redo(); });
     on('#oq', 'onkeydown', (e) => { if (e.key === 'Enter') { st.q = e.target.value.trim(); st.shown = PAGE; redo(); } });
+    on('#rall', 'onclick', () => { st.rall = !st.rall; st.rshown = 10; redo(); });
+    on('#rmore', 'onclick', () => { st.rshown += 20; redo(); });
+    on('#rq', 'onkeydown', (e) => { if (e.key === 'Enter') { st.rq = e.target.value.trim(); st.rshown = 10; redo(); } });
+    const saveRet = async (id, items) => {
+      const msg = el.querySelector(`[data-ret-msg="${id}"]`); msg.className = 'sub'; msg.textContent = 'Saving…';
+      const { error } = await sb.rpc('s19_save_return', { p_order: id, p_items: items });
+      if (error) { msg.className = 'sub tone-bad'; msg.textContent = error.message; return; }
+      redo();
+    };
+    el.querySelectorAll('[data-ret-ok]').forEach((b) => { b.onclick = () => saveRet(b.dataset.retOk, []); });
+    el.querySelectorAll('[data-ret-undo]').forEach((b) => { b.onclick = () => saveRet(b.dataset.retUndo, null); });
+    el.querySelectorAll('[data-ret-save]').forEach((b) => { b.onclick = () => {
+      const m = {};
+      el.querySelectorAll(`input[data-ret="${b.dataset.retSave}"]`).forEach((i) => { (m[i.dataset.l] ||= { line: Number(i.dataset.l), damaged: 0, missing: 0 })[i.dataset.w] = Number(i.value || 0); });
+      const items = Object.values(m).filter((x) => x.damaged || x.missing);
+      if (!items.length) { const msg = el.querySelector(`[data-ret-msg="${b.dataset.retSave}"]`); msg.className = 'sub tone-bad'; msg.textContent = 'Write how many, or press All fine'; return; }
+      saveRet(b.dataset.retSave, items);
+    }; });
     on('#more', 'onclick', () => { st.shown += PAGE; redo(); });
   },
 };
