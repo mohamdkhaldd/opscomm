@@ -100,8 +100,17 @@ export default {
           { k: 'At risk after', v: why.risk_after_days ? `${why.risk_after_days} days` : '—' },
           { k: 'Lost after', v: why.lost_after_days ? `${why.lost_after_days} days` : '—' },
         ], columns: [{ label: '', key: 'k' }, { label: '', key: 'v' }] }))}
+        <div id="fav">${C.panel('Favourite products', C.loading())}</div>
         ${C.panel('Account links', C.feed(hist.map((l) => ({ tone: (ACT[l.action] || [0, 'info'])[1], text: `**${(ACT[l.action] || [l.action])[0]}** ${l.channel || ''} ${l.phone || ''}`, when: C.date(l.created_at) }))))}
         <div style="margin-top:12px">${btn('messenger')}${btn('instagram')}<span id="um"></span></div>`);
+      sb.from('v_customer_favorites').select('*').eq('customer_id', r.id).order('rank').then(({ data, error }) => {
+        const box = document.querySelector('.modal #fav'); if (!box) return;
+        box.innerHTML = error ? C.errorBox('Could not load favourites', error.message) : C.panel('Favourite products', C.table({ empty: 'No delivered order yet', rows: data, columns: [
+          { label: 'Product', html: (f) => `<span dir="auto">${C.esc(f.title)}</span>` + (f.available ? '' : ' ' + C.status('Out of stock', 'wait')) },
+          { label: 'Bought', num: true, html: (f) => `${C.num(f.times)} time${f.times === 1 ? '' : 's'}` },
+          { label: 'Last time', html: (f) => C.esc(C.date(f.last_bought_at, false)) },
+          { label: 'Every', num: true, html: (f) => (f.avg_gap_days ? `${C.num(Math.round(f.avg_gap_days))} days` : '—') } ] }), 'Top 3 from delivered orders. The reminder and the first winback message name these.');
+      });
       document.querySelectorAll('.modal [data-unlink]').forEach((b) => { b.onclick = async () => {
         if (!confirm(`Unlink ${b.dataset.unlink} from ${r.phone || r.name}? The account becomes a separate customer. Orders stay with the phone.`)) return;
         b.disabled = true;
