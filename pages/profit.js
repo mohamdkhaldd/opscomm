@@ -163,8 +163,12 @@ export default {
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px"><input class="input" id="rq" type="search" placeholder="Order #" value="${C.esc(st.rq)}" style="max-width:150px"><button class="btn" id="rall">${st.rall ? 'Only not checked' : 'Show checked ones too'}</button></div>` + C.table({ rows: rets.data, empty: 'No returned orders here', columns: [
       { label: 'Order', html: (r) => `<b>${C.esc(r.order_name)}</b><div class="sub">${C.esc(C.date(r.completed_at, false))}</div>` },
       { label: 'How many of each came back', html: (r) => (r.items || []).map((i, l) => { const q = Number(i.quantity), sent = r.checked, d = Number(cnt(r, l, 'damaged') || 0), m = Number(cnt(r, l, 'missing') || 0);
-        const box = (w, v, t) => `<label style="display:inline-flex;gap:5px;align-items:center" class="sub">${t}<input class="input" type="number" min="0" max="${q}" step="1" data-ret="${r.order_id}" data-l="${l}" data-w="${w}" data-q="${q}" value="${v}" style="width:68px"></label>`;
-        return `<div style="padding:6px 0"><div dir="auto" style="margin-bottom:4px">${C.esc(i.title)} <b>× ${C.num(q)}</b></div><div style="display:flex;gap:12px;flex-wrap:wrap">${box('fine', sent ? q - d - m : '', 'Fine')}${box('damaged', sent ? d : '', 'Damaged')}${box('missing', sent ? m : '', 'Missing')}</div></div>`; }).join('') },
+        const title = `<div dir="auto" style="margin-bottom:4px">${C.esc(i.title)} <b>× ${C.num(q)}</b></div>`;
+        // one piece: just pick. More: three counts that can never pass what was ordered.
+        if (q === 1) { const now = !sent ? '' : d ? 'damaged' : m ? 'missing' : 'fine';
+          return `<div style="padding:6px 0">${title}<div class="seg" role="radiogroup" data-one="${r.order_id}" data-l="${l}" data-val="${now}">${[['fine', 'Fine'], ['damaged', 'Damaged'], ['missing', 'Missing']].map(([k, t]) => `<button type="button" role="radio" aria-checked="${k === now}" class="${k === now ? 'on' : ''}" data-pick="${k}">${t}</button>`).join('')}</div></div>`; }
+        const box = (w, v, t) => `<label style="display:inline-flex;gap:5px;align-items:center" class="sub">${t}<input class="input" type="text" inputmode="numeric" maxlength="4" data-ret="${r.order_id}" data-l="${l}" data-w="${w}" data-q="${q}" value="${v}" style="width:58px"></label>`;
+        return `<div style="padding:6px 0">${title}<div style="display:flex;gap:12px;flex-wrap:wrap">${box('fine', sent ? q - d - m : '', 'Fine')}${box('damaged', sent ? d : '', 'Damaged')}${box('missing', sent ? m : '', 'Missing')}</div><div class="sub" data-left="${r.order_id}|${l}"></div></div>`; }).join('') },
       { label: 'Bosta + box', num: true, hideMobile: true, html: (r) => m0(Number(r.shipping_cost) + Number(r.packaging)) },
       { label: 'Goods lost', num: true, hideMobile: true, html: (r) => m0(r.return_loss) },
       { label: 'This order cost you', num: true, html: (r) => pm(r.actual_profit) },
@@ -207,20 +211,32 @@ export default {
     el.querySelectorAll('[data-ret-ok]').forEach((b) => { b.onclick = () => saveRet(b.dataset.retOk, []); });
     el.querySelectorAll('[data-ret-undo]').forEach((b) => { b.onclick = () => saveRet(b.dataset.retUndo, null); });
     const lines = (id) => { const m = {}; el.querySelectorAll(`input[data-ret="${id}"]`).forEach((i) => { (m[i.dataset.l] ||= { q: Number(i.dataset.q) })[i.dataset.w] = i; }); return m; };
-    // Fine fills itself with what is left, until someone types in it
+    el.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => {
+      const g = b.parentElement; g.dataset.val = b.dataset.pick;
+      g.querySelectorAll('[data-pick]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); });
+    }; });
+    // a count can never pass what is left of the ordered quantity; Fine follows Damaged and Missing by itself
     el.querySelectorAll('input[data-ret]').forEach((i) => { i.oninput = () => {
-      if (i.dataset.w === 'fine') { i.dataset.typed = i.value === '' ? '' : '1'; return; }
-      const x = lines(i.dataset.ret)[i.dataset.l]; if (!x.fine.dataset.typed) x.fine.value = Math.max(0, x.q - Number(x.damaged.value || 0) - Number(x.missing.value || 0));
+      const x = lines(i.dataset.ret)[i.dataset.l], n = (k) => Number(x[k].value || 0), raw = i.value.replace(/[٠-٩]/g, (c) => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g, '');
+      const max = x.q - (i.dataset.w === 'damaged' ? n('missing') : i.dataset.w === 'missing' ? n('damaged') : n('damaged') + n('missing'));
+      i.value = raw === '' ? '' : Math.min(Number(raw), max);
+      if (i.dataset.w !== 'fine') x.fine.value = x.q - n('damaged') - n('missing');
+      const left = x.q - n('fine') - n('damaged') - n('missing');
+      el.querySelector(`[data-left="${i.dataset.ret}|${i.dataset.l}"]`).textContent = left ? `${left} left: damaged or missing?` : '';
     }; });
     el.querySelectorAll('[data-ret-save]').forEach((b) => { b.onclick = () => {
       const id = b.dataset.retSave, msg = el.querySelector(`[data-ret-msg="${id}"]`), items = [];
+      const stop = (t) => { msg.className = 'sub tone-bad'; msg.textContent = t; };
+      for (const g of el.querySelectorAll(`[data-one="${id}"]`)) {
+        if (!g.dataset.val) return stop('Choose for every product, or press All fine');
+        items.push({ line: Number(g.dataset.l), fine: 0, damaged: 0, missing: 0, [g.dataset.val]: 1 });
+      }
       for (const [l, x] of Object.entries(lines(id))) {
-        const v = (k) => Number(x[k].value || 0), empty = !x.fine.value && !x.damaged.value && !x.missing.value;
-        const it = { line: Number(l), fine: v('fine'), damaged: v('damaged'), missing: v('missing') };
-        if (empty || it.fine + it.damaged + it.missing !== x.q) { msg.className = 'sub tone-bad'; msg.textContent = empty ? 'Fill every product, or press All fine' : `Fine + Damaged + Missing must be ${x.q}`; x.fine.focus(); return; }
+        const it = { line: Number(l), fine: Number(x.fine.value || 0), damaged: Number(x.damaged.value || 0), missing: Number(x.missing.value || 0) };
+        if (it.fine + it.damaged + it.missing !== x.q) { x.fine.focus(); return stop(`Tell what happened to all ${x.q} pieces, or press All fine`); }
         items.push(it);
       }
-      saveRet(id, items);
+      saveRet(id, items.sort((a, c) => a.line - c.line));
     }; });
     on('#more', 'onclick', () => { st.shown += PAGE; redo(); });
   },
