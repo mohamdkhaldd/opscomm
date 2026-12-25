@@ -21,6 +21,7 @@ export default {
         <div class="msg"></div></div>
       <div>${isAdmin && s.editable ? '<button class="btn primary" data-save>Save</button>' : `<span class="sub">${s.editable ? 'Admins only' : 'Fixed'}</span>`}</div></div>`;
     el.innerHTML = Object.entries(groups).map(([sys, rows]) => C.panel(`${sys}${modules[sys] ? ' · ' + (modules[sys].name_en || modules[sys].name_ar) : ''}`, rows.map(row).join(''))).join('');
+    await categoriesSection(el, sb, C, isAdmin);   // CHAT-PLUS
     await dataSection(el, sb, C, isAdmin);
     el.addEventListener('click', async (e) => {
       if (!e.target.hasAttribute('data-save')) return;
@@ -64,4 +65,33 @@ async function dataSection(el, sb, C, isAdmin) {
     const ok = !error && u && u.length === 1;
     msg.className = `msg tone-${ok ? 'ok' : 'bad'}`; msg.textContent = ok ? 'Saved' : 'Not saved: ' + (error?.message || 'no permission');
   });
+}
+
+// CHAT-PLUS: up to 5 extra chat categories of the brand (s02_brand_categories). Admins edit (RLS).
+async function categoriesSection(el, sb, C, isAdmin) {
+  const box = document.createElement('div'); el.appendChild(box);
+  const draw = async (note = '', tone = 'ok') => {
+    const { data, error } = await sb.from('s02_brand_categories').select('*').order('id');
+    if (error) { box.innerHTML = C.panel('Chat categories', C.errorBox('Cannot read the categories', error.message)); return; }
+    const dis = isAdmin ? '' : 'disabled';
+    const row = (c) => `<div class="set-row" data-cat="${c.id || ''}"><div><input class="input" data-f="name" maxlength="40" placeholder="Name" dir="auto" value="${C.esc(c.name || '')}" ${dis}></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><input class="input" data-f="description" maxlength="300" placeholder="When to use it" dir="auto" value="${C.esc(c.description || '')}" ${dis}><input class="input" data-f="examples" maxlength="600" placeholder="Example questions" dir="auto" value="${C.esc(c.examples || '')}" ${dis}></div>
+      <div>${!isAdmin ? '<span class="sub">Admins only</span>' : c.id ? '<button class="btn primary" data-csave>Save</button> <button class="btn" data-cdel>Delete</button>' : '<button class="btn primary" data-csave>Add</button>'}</div></div>`;
+    box.innerHTML = C.panel('Chat categories', data.map(row).join('') + (isAdmin && data.length < 5 ? row({}) : '') + (!data.length && !isAdmin ? '<div class="sub">No extra categories</div>' : '')
+      + `<div class="msg tone-${tone}">${C.esc(note)}</div>`, `${data.length} of 5 · read by the bot after each chat`);
+  };
+  box.addEventListener('click', async (e) => {
+    const save = e.target.hasAttribute('data-csave'), del = e.target.hasAttribute('data-cdel');
+    if (!save && !del) return;
+    const r = e.target.closest('[data-cat]'), id = r.dataset.cat, v = {};
+    for (const i of r.querySelectorAll('input[data-f]')) v[i.dataset.f] = i.value.trim();
+    if (save && (v.name.length < 2 || v.description.length < 3)) return draw('Write a name and a description', 'bad');
+    if (del && !confirm(`Delete the category "${v.name}"?`)) return;
+    e.target.disabled = true;
+    const t = sb.from('s02_brand_categories');
+    const { data, error } = await (del ? t.delete().eq('id', id) : id ? t.update(v).eq('id', id) : t.insert(v)).select('id');
+    const ok = !error && data && data.length === 1;
+    await draw(ok ? (del ? 'Deleted' : 'Saved') : 'Not saved: ' + (error?.message || 'no permission'), ok ? 'ok' : 'bad');
+  });
+  await draw();
 }

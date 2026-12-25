@@ -30,6 +30,7 @@ export default {
     el.innerHTML = head('', C.loading()); wire();
     await sb.rpc('s20_refresh');
     const { data: R, error } = await sb.rpc('s20_dashboard', { p_from: from, p_to: to });
+    const { data: urgent } = await sb.rpc('s08_urgent_open');   // CHAT-PLUS
     if (me !== seq) return;
     if (error) { el.innerHTML = head('', C.errorBox('Could not load the dashboard', error.message)); wire(); return; }
 
@@ -55,6 +56,7 @@ export default {
       card('profit', 'Profit', { note: s19 === 'live' ? 'before fixed costs' : 'before fixed costs, still being tested' }),
       card('cash_at_bosta', 'Money at Bosta', { note: `${C.num(val(cur, 'cash_at_bosta_orders'))} orders` }),
       card('bot_resolved_pct', 'Solved by the bot', { note: `${C.num(val(cur, 'bot_resolved'))} of ${C.num(val(cur, 'sessions'))} chats` }),
+      { label: 'Urgent complaints', value: urgent === null || urgent === undefined ? '—' : C.num(urgent), note: 'open now', tone: urgent ? 'bad' : 'ok' },
     ]);
     const why = (words) => C.feed((R.explain || []).map((e, i) => ({ text: (words && words[i]) || e.text, tone: e.tone, when: e.name_en })));
     const alerts = (R.alerts || []).length ? C.table({ rows: R.alerts, columns: [
