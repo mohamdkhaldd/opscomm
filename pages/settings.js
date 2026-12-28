@@ -20,7 +20,8 @@ export default {
       <div><input class="input" value="${C.esc(show(s.value))}" ${isAdmin && s.editable ? '' : 'disabled'} data-type="${typeof s.value}">
         <div class="msg"></div></div>
       <div>${isAdmin && s.editable ? '<button class="btn primary" data-save>Save</button>' : `<span class="sub">${s.editable ? 'Admins only' : 'Fixed'}</span>`}</div></div>`;
-    el.innerHTML = Object.entries(groups).map(([sys, rows]) => C.panel(`${sys}${modules[sys] ? ' · ' + (modules[sys].name_en || modules[sys].name_ar) : ''}`, rows.map(row).join(''))).join('');
+    el.innerHTML = Object.entries(groups).map(([sys, rows]) => C.panel(`${sys}${modules[sys] ? ' · ' + (modules[sys].name_en || modules[sys].name_ar) : ''}`, rows.map((s) => (s.key === 's17_email_from' ? '<div id="s17-senders"></div>' : row(s))).join(''))).join('');
+    const senders = data.find((s) => s.key === 's17_email_from'); if (senders) sendersSection(el.querySelector('#s17-senders'), sb, C, isAdmin, senders);   // S17
     await categoriesSection(el, sb, C, isAdmin);   // CHAT-PLUS
     await dataSection(el, sb, C, isAdmin);
     el.addEventListener('click', async (e) => {
@@ -94,4 +95,36 @@ async function categoriesSection(el, sb, C, isAdmin) {
     await draw(ok ? (del ? 'Deleted' : 'Saved') : 'Not saved: ' + (error?.message || 'no permission'), ok ? 'ok' : 'bad');
   });
   await draw();
+}
+
+// S17: who may open returns by e-mail. One box per full address; the database refuses domains (trigger s17_senders). Admins edit (RLS).
+function sendersSection(box, sb, C, isAdmin, setting) {
+  let list = Array.isArray(setting.value) ? setting.value : [];
+  const FULL = /^[a-z0-9._%+-]+@([a-z0-9-]+\.)+[a-z]{2,}$/;
+  const draw = (note = '', tone = 'ok') => {
+    box.innerHTML = `<div class="set-row"><div><div>${C.esc(setting.label_en)}</div><div class="k">Only these exact addresses can open returns</div></div><div>${list.length ? `${list.length} of 10` : '<span class="tone-bad">No sender yet: every returns e-mail is refused</span>'}</div><div></div></div>`
+      + list.map((e, i) => `<div class="set-row"><div></div><div><input class="input" value="${C.esc(e)}" aria-label="Sender ${i + 1}" disabled></div><div>${isAdmin ? `<button class="btn" data-sdel="${i}" aria-label="Remove ${C.esc(e)}">Remove</button>` : ''}</div></div>`).join('')
+      + (isAdmin && list.length < 10 ? '<div class="set-row"><div></div><div><input class="input" type="email" id="s17-new" placeholder="name@company.com" aria-label="New sender" autocomplete="off" spellcheck="false"></div><div><button class="btn primary" data-sadd>Add</button></div></div>' : '')
+      + `<div class="msg tone-${tone}" role="status">${C.esc(note)}</div>`;
+    const inp = box.querySelector('#s17-new'); if (inp) inp.onkeydown = (e) => { if (e.key === 'Enter') box.querySelector('[data-sadd]').click(); };
+  };
+  const say = (t) => { const m = box.querySelector('.msg'); m.className = 'msg tone-bad'; m.textContent = t; };
+  const save = async (next, note) => {
+    const { data, error } = await sb.from('platform_settings').update({ value: next }).eq('key', 's17_email_from').select('value');
+    if (error || !data || data.length !== 1) return say('Not saved: ' + (error?.message || 'no permission'));
+    list = data[0].value; draw(note);
+  };
+  box.addEventListener('click', async (e) => {
+    if (e.target.hasAttribute('data-sadd')) {
+      const v = box.querySelector('#s17-new').value.trim().toLowerCase();
+      if (!FULL.test(v)) return say('Write one full e-mail address, like name@company.com');
+      if (list.includes(v)) return say('This address is already on the list');
+      e.target.disabled = true; await save([...list, v], 'Added'); e.target.disabled = false;
+    } else if (e.target.hasAttribute('data-sdel')) {
+      const v = list[Number(e.target.dataset.sdel)];
+      if (!confirm(`Remove ${v}? Its e-mails will be refused.`)) return;
+      e.target.disabled = true; await save(list.filter((x) => x !== v), 'Removed'); e.target.disabled = false;
+    }
+  });
+  draw();
 }
