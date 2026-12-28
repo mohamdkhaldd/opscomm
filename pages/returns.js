@@ -59,7 +59,7 @@ export default {
       ${C.panel('Governorates that cost most', priced.length ? C.splitBars(group(priced, 'governorate', (r) => r.total_loss)) : '<div class="empty">No returns in this period</div>', 'EGP, no ads')}
       ${C.panel('Products that cost most', prods.length ? C.splitBars(group(prods, 'title', (r) => r.loss)) : '<div class="empty">No returns in this period</div>', 'EGP, shipping split by value')}</div>`;
 
-    const step = (r) => (r.shopify_error ? 'Shopify error' : !r.photo_received_at ? 'No photo yet' : !r.confirmed_at ? 'Not confirmed' : 'Closing');
+    const step = (r) => (r.shopify_error ? 'Shopify error' : !r.confirmed_at ? 'Waiting for the warehouse' : 'Closing');
     const openTbl = late.length || unknown.length ? C.panel('Needs attention', C.table({
       rows: [...late.map((r) => ({ ...r, what: step(r) })), ...unknown.map((r) => ({ order_name: '—', tracking: r.tracking, email_received_at: r.email_received_at, what: 'No order found', overdue_at: 1 }))],
       columns: [{ label: 'Order', html: (r) => `<b>${C.esc(r.order_name)}</b>` }, { label: 'Tracking', key: 'tracking', hideMobile: true }, { label: 'Bosta e-mail', html: (r) => C.esc(C.date(r.email_received_at, false)) },
