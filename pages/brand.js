@@ -5,7 +5,7 @@ const KINDS = [
 ];
 // fields each service asks for; the keys are checked by the brand-connect function and stored encrypted
 const FORMS = {
-  shopify: [['shop', 'store.myshopify.com'], ['client_id', 'Client ID'], ['client_secret', 'Client secret', 1]],
+  shopify: [['shop', 'store.myshopify.com']],
   whatsapp: [['phone_number_id', 'Phone number ID'], ['token', 'Access token', 1]],
   messenger: [['page_id', 'Page ID'], ['token', 'Page access token', 1]],
   bosta: [['api_key', 'Bosta API key', 1]],
@@ -54,7 +54,13 @@ export default {
     };
     el.addEventListener('click', async (e) => {
       const t = e.target, row = t.closest('.set-row');
-      if (t.hasAttribute('data-connect')) {
+      if (t.dataset.connect === 'shopify') {
+        t.disabled = true;
+        const { data, error } = await sb.functions.invoke('shopify-oauth', { body: { action: 'start', shop: row.querySelector('[data-f]').value } });
+        if (data?.url) return location.assign(data.url);
+        const why = error && ((await error.context?.json?.().catch(() => null))?.error || error.message);
+        await draw('Not connected: ' + (why || 'try again'), 'bad');
+      } else if (t.hasAttribute('data-connect')) {
         t.disabled = true;
         const values = Object.fromEntries([...row.querySelectorAll('[data-f]')].map((i) => [i.dataset.f, i.value]));
         const { data, error } = await sb.functions.invoke('brand-connect', { body: { kind: t.dataset.connect, values } });
@@ -70,6 +76,13 @@ export default {
       else if (t.hasAttribute('data-remove') && confirm('Remove ' + row.dataset.email + '?')) await member(row.dataset.email, null);
       else if (t.hasAttribute('data-add')) await member(el.querySelector('#ne').value, el.querySelector('#nr').value);
     });
-    await draw();
+    // back from Shopify's consent page: finish with the signed-in user
+    const back = new URLSearchParams(location.search).get('shopify');
+    if (!back) return draw();
+    history.replaceState(null, '', location.pathname + '#/brand');
+    const { data, error } = await sb.functions.invoke('shopify-oauth', { body: { action: 'finish', query: back } });
+    const why = error && ((await error.context?.json?.().catch(() => null))?.error || error.message);
+    if (why) await draw('Not connected: ' + why, 'bad');
+    else await draw(data.failed?.length ? 'Connected, but Shopify refused some updates: ' + data.failed.join(', ') : 'Connected', data.failed?.length ? 'bad' : 'ok');
   },
 };
