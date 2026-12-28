@@ -10,6 +10,7 @@ const FORMS = {
   messenger: [['page_id', 'Page ID'], ['token', 'Page access token', 1]],
   bosta: [['api_key', 'Bosta API key', 1]],
 };
+const DEMO = '00000000-0000-4000-a000-000000000001';
 const ROLES = ['owner', 'admin', 'agent', 'viewer'];
 const ERR = { not_allowed: 'No permission', bad_role: 'Unknown role', no_such_user: 'This e-mail has no account yet',
   owner_only: 'Only an owner can change owners', last_owner: 'The brand needs at least one owner' };
@@ -36,6 +37,11 @@ export default {
       const add = isAdmin ? `<div class="set-row"><div><input class="input" id="ne" type="email" placeholder="E-mail of an existing account"></div>
         <div><select class="input" id="nr">${opts('agent')}</select></div><div><button class="btn primary" data-add>Add</button></div></div>` : '';
       el.innerHTML = `<div class="msg tone-${tone}">${C.esc(note)}</div>` + C.panel('Connections', conn) + C.panel('Team', rows + add);
+      const mine = (await sb.from('brands').select('id,name')).data?.find((b) => b.id !== DEMO);
+      if (mine && team.data.some((m) => m.email === ctx.user.email && m.role === 'owner')) {
+        el.insertAdjacentHTML('beforeend', C.panel('Delete brand', `<p class="sub">Deletes "${C.esc(mine.name)}" and all its data. This cannot be undone.</p>
+          <div class="set-row"><div><input class="input" id="dn" placeholder="Type the brand name" autocomplete="off"></div><div></div><div><button class="btn" data-delete>Delete brand</button></div></div>`));
+      }
     };
     const member = async (email, role) => {
       const { data, error } = await sb.rpc('brand_member_set', { p_email: email, p_role: role });
@@ -55,6 +61,10 @@ export default {
         let why = data?.error;
         if (error) why = (await error.context?.json?.().catch(() => null))?.error || error.message;
         await draw(why ? 'Not connected: ' + why : 'Connected', why ? 'bad' : 'ok');
+      } else if (t.hasAttribute('data-delete')) {
+        const { error } = await sb.rpc('brand_delete', { p_confirm: el.querySelector('#dn').value });
+        if (error) await draw('Not deleted: ' + error.message, 'bad');
+        else { history.replaceState(null, '', location.pathname); location.reload(); }
       } else if (t.hasAttribute('data-off')) await call('brand_disconnect', { p_kind: t.dataset.off });
       else if (t.hasAttribute('data-role')) await member(row.dataset.email, row.querySelector('select').value);
       else if (t.hasAttribute('data-remove') && confirm('Remove ' + row.dataset.email + '?')) await member(row.dataset.email, null);

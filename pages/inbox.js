@@ -1,6 +1,11 @@
 // Inbox (S08): Chatwoot in a frame + weekly complaints. Link comes from setting inbox_url.
 export default {
   async render(el, { sb, C, settings, page }) {
+    // a brand with an empty inbox_url has no inbox yet: never show another brand's inbox
+    if (settings.inbox_url === '') {
+      el.innerHTML = C.pageHead('Inbox', '', '', page.group) + C.panel('No inbox yet', '<p>This brand has no inbox connected.</p>');
+      return;
+    }
     const url = settings.inbox_url || 'http://localhost:3000';
     const mobile = matchMedia('(max-width:820px)').matches;
     const open = `<a class="btn" href="${C.esc(url)}" target="_blank" rel="noopener">Open in new tab</a>`;
