@@ -53,6 +53,7 @@ export const PAGES = [
   { slug: 'inventory', title: 'Inventory', owners: ['S15'], group: 'Insights', icon: 'box' },
   { slug: 'ads', title: 'Ads', owners: ['S13'], group: 'Insights', icon: 'ads' },
   { slug: 'assistant', title: 'Business assistant', owners: ['S20-S21'], group: 'Insights', icon: 'spark' },
+  { slug: 'brand', title: 'Brand & team', owners: ['PLATFORM'], always: true, group: 'Platform', icon: 'users' },
   { slug: 'status', title: 'System status', owners: ['PLATFORM'], always: true, group: 'Platform', icon: 'pulse' },
   { slug: 'plan', title: 'Build plan', owners: ['PLATFORM'], always: true, group: 'Platform', icon: 'plan' },
   { slug: 'settings', title: 'Settings', owners: ['PLATFORM'], always: true, group: 'Platform', icon: 'gear' },
@@ -78,6 +79,8 @@ function loginView(msg = '') {
     <div class="field"><label for="pw">Password</label><input class="input" id="pw" type="password" required autocomplete="current-password"></div>
     <button class="btn primary" style="width:100%;justify-content:center;padding:10px">Sign in</button>
     <div class="msg tone-bad" id="lm" style="margin-top:10px">${C.esc(msg)}</div>
+    <button type="button" class="btn" id="su" style="width:100%;justify-content:center;margin-top:8px">Create account</button>
+    <button type="button" class="btn" id="gg" style="width:100%;justify-content:center;margin-top:8px" hidden>Continue with Google</button>
     <button type="button" class="btn" id="fp" style="border:0;background:none;padding:0;color:var(--muted)">Forgot password?</button>
   </form></div>`;
   document.getElementById('lf').addEventListener('submit', async (e) => {
@@ -86,6 +89,19 @@ function loginView(msg = '') {
     const { error } = await sb.auth.signInWithPassword({ email: document.getElementById('em').value.trim(), password: document.getElementById('pw').value });
     if (error) lm.textContent = 'Wrong email or password.';
   });
+  document.getElementById('su').onclick = async () => {
+    const email = document.getElementById('em').value.trim(), password = document.getElementById('pw').value, lm = document.getElementById('lm');
+    lm.className = 'msg tone-bad';
+    if (!email || password.length < 8) { lm.textContent = 'Type your email and a password of 8 characters or more.'; return; }
+    const { error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } });
+    if (error) { lm.textContent = error.message; return; }
+    lm.className = 'msg tone-ok'; lm.textContent = 'Check your email to confirm the account, then sign in.';
+  };
+  // the Google button appears only once Google sign-in is switched on in the database project
+  fetch(`${SUPABASE_URL}/auth/v1/settings?apikey=${SUPABASE_KEY}`).then((r) => r.json()).then((j) => {
+    const g = document.getElementById('gg'); if (!g || !j.external?.google) return;
+    g.hidden = false; g.onclick = () => sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
+  }).catch(() => {});
   document.getElementById('fp').onclick = async () => {
     const email = document.getElementById('em').value.trim(), lm = document.getElementById('lm');
     if (!email) { lm.textContent = 'Type your email first.'; return; }
@@ -93,6 +109,24 @@ function loginView(msg = '') {
     lm.className = 'msg ' + (error ? 'tone-bad' : 'tone-ok');
     lm.textContent = error ? error.message : 'If this email has an account, a reset link is on its way.';
   };
+}
+
+function newBrandView() {
+  document.title = 'OpsComm · New brand';
+  root.innerHTML = `<div class="login"><form id="bf">
+    ${brand()}<p class="sub">Name your brand to create its workspace.</p>
+    <div class="field"><label for="bn">Brand name</label><input class="input" id="bn" minlength="2" maxlength="60" required></div>
+    <button class="btn primary" style="width:100%;justify-content:center;padding:10px">Create brand</button>
+    <div class="msg tone-bad" id="bm" style="margin-top:10px"></div>
+    <button type="button" class="btn" id="bo" style="border:0;background:none;padding:0;color:var(--muted)">Sign out</button></form></div>`;
+  document.getElementById('bo').onclick = () => sb.auth.signOut();
+  document.getElementById('bf').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const { error } = await sb.rpc('brand_create', { p_name: document.getElementById('bn').value });
+    if (error) { document.getElementById('bm').textContent = error.message; return; }
+    history.replaceState(null, '', location.pathname + '#/brand');
+    const { data } = await sb.auth.getSession(); start(data.session);
+  });
 }
 
 function setPasswordView() {
@@ -192,7 +226,7 @@ async function start(session) {
     document.getElementById('so').onclick = () => sb.auth.signOut();
     return;
   }
-  if (!ctx.isMember) { loginMsg = 'This account has no access to OpsComm.'; await sb.auth.signOut(); return; }
+  if (!ctx.isMember) { newBrandView(); return; }
   shell(); route();
 }
 
