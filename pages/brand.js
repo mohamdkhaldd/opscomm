@@ -1,0 +1,65 @@
+// MULTI-BRAND: brand team and connections. Reads are limited to the signed-in user's brand by RLS.
+const KINDS = [
+  ['shopify', 'Shopify'], ['bosta', 'Bosta'], ['whatsapp', 'WhatsApp'], ['messenger', 'Messenger'],
+  ['instagram', 'Instagram'], ['email', 'E-mail'],
+];
+// fields each service asks for; the keys are checked by the brand-connect function and stored encrypted
+const FORMS = {
+  shopify: [['shop', 'store.myshopify.com'], ['client_id', 'Client ID'], ['client_secret', 'Client secret', 1]],
+  whatsapp: [['phone_number_id', 'Phone number ID'], ['token', 'Access token', 1]],
+  messenger: [['page_id', 'Page ID'], ['token', 'Page access token', 1]],
+  bosta: [['api_key', 'Bosta API key', 1]],
+};
+const ROLES = ['owner', 'admin', 'agent', 'viewer'];
+const ERR = { not_allowed: 'No permission', bad_role: 'Unknown role', no_such_user: 'This e-mail has no account yet',
+  owner_only: 'Only an owner can change owners', last_owner: 'The brand needs at least one owner' };
+
+export default {
+  async render(el, ctx) {
+    const { sb, C, isAdmin } = ctx;
+    const draw = async (note = '', tone = 'ok') => {
+      const [ch, team] = await Promise.all([sb.from('brand_channels').select('kind,label,status'), sb.rpc('brand_team')]);
+      if (ch.error || team.error) { el.innerHTML = C.errorBox('Cannot read the brand data', (ch.error || team.error).message); return; }
+      const conn = KINDS.map(([k, name]) => {
+        const c = ch.data.find((x) => x.kind === k && x.status !== 'disconnected');
+        const state = !c ? C.status('Not connected', 'info') : c.status === 'connected' ? C.status('Connected', 'ok') : C.status('Saved, not checked', 'wait');
+        let act = '<span class="sub">Not available yet</span>';
+        if (isAdmin && c) act = `<button class="btn" data-off="${k}">Disconnect</button>`;
+        else if (isAdmin && FORMS[k]) act = FORMS[k].map(([f, label, secret]) => `<input class="input" type="${secret ? 'password' : 'text'}" data-f="${f}" placeholder="${label}" autocomplete="off">`).join(' ')
+          + ` <button class="btn primary" data-connect="${k}">Connect</button>`;
+        return `<div class="set-row"><div>${name}</div><div>${state}</div><div>${act}</div></div>`;
+      }).join('');
+      const opts = (r) => ROLES.map((x) => `<option ${x === r ? 'selected' : ''}>${x}</option>`).join('');
+      const rows = team.data.map((m) => `<div class="set-row" data-email="${C.esc(m.email)}"><div>${C.esc(m.email)}</div>
+        <div><select class="input" ${isAdmin ? '' : 'disabled'}>${opts(m.role)}</select></div>
+        <div>${isAdmin ? '<button class="btn primary" data-role>Save</button> <button class="btn" data-remove>Remove</button>' : ''}</div></div>`).join('');
+      const add = isAdmin ? `<div class="set-row"><div><input class="input" id="ne" type="email" placeholder="E-mail of an existing account"></div>
+        <div><select class="input" id="nr">${opts('agent')}</select></div><div><button class="btn primary" data-add>Add</button></div></div>` : '';
+      el.innerHTML = `<div class="msg tone-${tone}">${C.esc(note)}</div>` + C.panel('Connections', conn) + C.panel('Team', rows + add);
+    };
+    const member = async (email, role) => {
+      const { data, error } = await sb.rpc('brand_member_set', { p_email: email, p_role: role });
+      const ok = !error && data === 'ok';
+      await draw(ok ? 'Saved' : 'Not saved: ' + (error?.message || ERR[data] || data), ok ? 'ok' : 'bad');
+    };
+    const call = async (fn, args) => {
+      const { error } = await sb.rpc(fn, args);
+      await draw(error ? 'Not saved: ' + error.message : 'Saved', error ? 'bad' : 'ok');
+    };
+    el.addEventListener('click', async (e) => {
+      const t = e.target, row = t.closest('.set-row');
+      if (t.hasAttribute('data-connect')) {
+        t.disabled = true;
+        const values = Object.fromEntries([...row.querySelectorAll('[data-f]')].map((i) => [i.dataset.f, i.value]));
+        const { data, error } = await sb.functions.invoke('brand-connect', { body: { kind: t.dataset.connect, values } });
+        let why = data?.error;
+        if (error) why = (await error.context?.json?.().catch(() => null))?.error || error.message;
+        await draw(why ? 'Not connected: ' + why : 'Connected', why ? 'bad' : 'ok');
+      } else if (t.hasAttribute('data-off')) await call('brand_disconnect', { p_kind: t.dataset.off });
+      else if (t.hasAttribute('data-role')) await member(row.dataset.email, row.querySelector('select').value);
+      else if (t.hasAttribute('data-remove') && confirm('Remove ' + row.dataset.email + '?')) await member(row.dataset.email, null);
+      else if (t.hasAttribute('data-add')) await member(el.querySelector('#ne').value, el.querySelector('#nr').value);
+    });
+    await draw();
+  },
+};
