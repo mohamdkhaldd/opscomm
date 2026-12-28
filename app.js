@@ -79,8 +79,11 @@ function loginView(msg = '') {
     <div class="field"><label for="pw">Password</label><input class="input" id="pw" type="password" required autocomplete="current-password"></div>
     <button class="btn primary" style="width:100%;justify-content:center;padding:10px">Sign in</button>
     <div class="msg tone-bad" id="lm" style="margin-top:10px">${C.esc(msg)}</div>
+    <div id="gw" style="display:none">
+      <div style="display:flex;align-items:center;gap:10px;margin:14px 0;color:var(--muted);font-size:12px"><span style="flex:1;border-top:1px solid currentColor;opacity:.35"></span>or<span style="flex:1;border-top:1px solid currentColor;opacity:.35"></span></div>
+      <button type="button" class="btn" id="gg" style="width:100%;justify-content:center;gap:10px;padding:10px;background:#fff;color:#1f1f1f;border:1px solid #747775;font-weight:500"><img src="https://developers.google.com/identity/images/g-logo.png" alt="" width="18" height="18">Continue with Google</button>
+    </div>
     <button type="button" class="btn" id="su" style="width:100%;justify-content:center;margin-top:8px">Create account</button>
-    <button type="button" class="btn" id="gg" style="width:100%;justify-content:center;margin-top:8px;display:none">Continue with Google</button>
     <button type="button" class="btn" id="fp" style="border:0;background:none;padding:0;color:var(--muted)">Forgot password?</button>
   </form></div>`;
   document.getElementById('lf').addEventListener('submit', async (e) => {
@@ -100,7 +103,7 @@ function loginView(msg = '') {
   // the Google button appears only once Google sign-in is switched on in the database project
   fetch(`${SUPABASE_URL}/auth/v1/settings?apikey=${SUPABASE_KEY}`).then((r) => r.json()).then((j) => {
     const g = document.getElementById('gg'); if (!g || !j.external?.google) return;
-    g.style.display = ''; g.onclick = () => sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
+    document.getElementById('gw').style.display = ''; g.onclick = () => sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
   }).catch(() => {});
   document.getElementById('fp').onclick = async () => {
     const email = document.getElementById('em').value.trim(), lm = document.getElementById('lm');
