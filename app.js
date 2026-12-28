@@ -80,7 +80,7 @@ function loginView(msg = '') {
     <button class="btn primary" style="width:100%;justify-content:center;padding:10px">Sign in</button>
     <div class="msg tone-bad" id="lm" style="margin-top:10px">${C.esc(msg)}</div>
     <button type="button" class="btn" id="su" style="width:100%;justify-content:center;margin-top:8px">Create account</button>
-    <button type="button" class="btn" id="gg" style="width:100%;justify-content:center;margin-top:8px" hidden>Continue with Google</button>
+    <button type="button" class="btn" id="gg" style="width:100%;justify-content:center;margin-top:8px;display:none">Continue with Google</button>
     <button type="button" class="btn" id="fp" style="border:0;background:none;padding:0;color:var(--muted)">Forgot password?</button>
   </form></div>`;
   document.getElementById('lf').addEventListener('submit', async (e) => {
@@ -100,7 +100,7 @@ function loginView(msg = '') {
   // the Google button appears only once Google sign-in is switched on in the database project
   fetch(`${SUPABASE_URL}/auth/v1/settings?apikey=${SUPABASE_KEY}`).then((r) => r.json()).then((j) => {
     const g = document.getElementById('gg'); if (!g || !j.external?.google) return;
-    g.hidden = false; g.onclick = () => sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
+    g.style.display = ''; g.onclick = () => sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
   }).catch(() => {});
   document.getElementById('fp').onclick = async () => {
     const email = document.getElementById('em').value.trim(), lm = document.getElementById('lm');
