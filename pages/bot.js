@@ -25,8 +25,8 @@ export default {
   },
 };
 
-async function standard(el, { sb, C, isAdmin, isDemo }) {
-  if (isDemo) { el.innerHTML = C.panel('Standard questions', DEMO_NOTE); return; }
+async function standard(el, { sb, C, isAdmin: admin, isDemo }) {
+  const isAdmin = admin && !isDemo;   // demo: preview only, these settings do not change the demo bot
   const { data, error } = await sb.from('brand_profile').select('brand_id,bot').single();
   if (error) { el.innerHTML = C.errorBox('Cannot read the settings', error.message); return; }
   const bot = data.bot || {}, std = bot.std || {}, dis = isAdmin ? '' : 'disabled';
@@ -42,7 +42,8 @@ async function standard(el, { sb, C, isAdmin, isDemo }) {
         <label><input type="checkbox" name="on" ${v.on === false ? '' : 'checked'} ${dis}> On</label>
         ${isAdmin ? '<button class="btn primary">Save</button>' : ''}<span class="msg"></span></div></form>`;
   };
-  el.innerHTML = C.panel('Standard questions', STD.map(card).join(''));
+  el.innerHTML = (isDemo ? C.panel('Preview only', '<p>You are signed in to the demo brand, so these fields are locked. Sign in with your own brand account to edit them.</p>') : '')
+    + C.panel('Standard questions', STD.map(card).join(''));
   el.querySelectorAll('form').forEach((fm) => { fm.onsubmit = async (e) => {
     e.preventDefault();
     const k = fm.dataset.key, msg = fm.querySelector('.msg'), val = (n) => fm.elements.namedItem(n)?.value.trim() || '';
