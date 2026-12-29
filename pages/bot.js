@@ -26,9 +26,9 @@ export default {
   async render(root, ctx) {
     const { C, page } = ctx, tab = ctx.state.botTab || 0;
     root.innerHTML = C.pageHead('Bot settings', '', '', page.group)
-      + `<div id="tabs" style="margin-bottom:12px">${C.seg(['Standard questions', 'Custom questions', 'Policies'], tab)}</div><div id="body"></div>`;
+      + `<div id="tabs" style="margin-bottom:12px">${C.seg(['Standard questions', 'Custom questions', 'Policies', 'Try the bot'], tab)}</div><div id="body"></div>`;
     root.querySelectorAll('#tabs [data-seg]').forEach((b) => { b.onclick = () => { ctx.state.botTab = Number(b.dataset.seg); this.render(root, ctx); }; });
-    return [standard, faq, policies][tab](root.querySelector('#body'), ctx);
+    return [standard, faq, policies, tryBot][tab](root.querySelector('#body'), ctx);
   },
 };
 
@@ -144,4 +144,62 @@ async function policies(el, { sb, C, isAdmin, isDemo }) {
     const ok = !r.error && r.data?.length === 1;
     msg.className = `msg tone-${ok ? 'ok' : 'bad'}`; msg.textContent = ok ? 'Saved' : 'Not saved: ' + (r.error?.message || 'no permission');
   };
+}
+
+// Try the bot: the message waits in bot_tests, the worker on the server answers it with the real bot (nothing is sent or ordered).
+async function tryBot(el, ctx) {
+  const { sb, C, isAdmin } = ctx;
+  if (!isAdmin) { el.innerHTML = C.panel('Try the bot', '<p class="muted">Only an owner or admin can try the bot.</p>'); return; }
+  const chat = ctx.state.botChat || (ctx.state.botChat = { id: crypto.randomUUID(), turns: [], busy: false });
+  const QUICK = ['السلام عليكم', 'اسعاركم ايه؟', 'الشحن للجيزة كام؟', 'عايز اعمل اوردر', 'اه أكد الأوردر', 'فين الاوردر بتاعي؟', 'ينفع الغي الاوردر؟', 'عايز اغير العنوان', 'المنتج وصلني بايظ', 'عايز اكلم خدمة العملاء'];
+  el.innerHTML = C.panel('Try the bot', `<div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;align-items:center">
+      <span class="sub">You are the customer. Nothing is sent, no order is created and no one is notified. A new chat is a new customer.</span><button type="button" class="btn" id="new">New chat</button></div>
+    <div id="turns" style="display:flex;flex-direction:column;gap:8px;margin:12px 0;height:52vh;min-height:260px;overflow-y:auto;border:1px solid rgba(128,128,128,.25);border-radius:12px;padding:12px"></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${QUICK.map((q) => `<button type="button" class="btn" dir="rtl" data-quick="${C.esc(q)}">${C.esc(q)}</button>`).join('')}</div>
+    <form style="display:flex;gap:8px"><input class="input" name="text" dir="auto" maxlength="1000" autocomplete="off" placeholder="Customer message" style="flex:1">
+      <button class="btn primary">Send</button></form>`);
+  const form = el.querySelector('form'), input = form.elements.namedItem('text');
+  const draw = () => {
+    const box = el.querySelector('#turns');
+    box.innerHTML = chat.turns.map((t) => `<div style="align-self:${t.role === 'customer' ? 'flex-end' : 'flex-start'};max-width:85%;border-radius:14px;padding:8px 12px;background:rgba(128,128,128,${t.role === 'customer' ? '.28' : '.12'})">
+      ${t.text ? `<div dir="auto" style="white-space:pre-wrap">${C.esc(t.text)}</div>` : ''}
+      ${t.photos?.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${t.photos.map((p) => `<a href="${C.esc(p.image_url)}" target="_blank" rel="noopener"><img src="${C.esc(p.image_url)}" alt="${C.esc(p.title_ar || p.title || '')}" style="width:72px;height:72px;object-fit:cover;border-radius:8px"></a>`).join('')}</div>` : ''}
+      ${t.note ? `<div class="sub">${C.esc(t.note)}</div>` : ''}</div>`).join('')
+      + (chat.busy ? '<div class="sub">The bot is typing…</div>' : '');
+    box.scrollTop = box.scrollHeight;
+    el.querySelectorAll('[data-quick], form .primary').forEach((b) => { b.disabled = chat.busy; });
+  };
+  const answer = async (text) => {
+    // only real bot replies go back as history
+    const history = chat.turns.filter((t) => t.text && !t.failed).slice(-12).map((t) => ({ role: t.role, text: t.text }));
+    const ins = await sb.from('bot_tests').insert({ session_id: chat.id, message: text, history }).select('id').single();
+    if (ins.error) return { text: 'Could not send: ' + ins.error.message, failed: true };
+    for (let i = 0; i < 45; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      const { data } = await sb.from('bot_tests').select('status,result').eq('id', ins.data.id).single();
+      const r = data?.result || {};
+      if (data?.status === 'error') return { text: 'The bot could not answer. Try again.', failed: true, note: r.error };
+      if (data?.status === 'done') {
+        const ids = Array.isArray(r.images) ? r.images.slice(0, 10) : [];
+        const photos = ids.length ? (await sb.from('products').select('title,title_ar,image_url').in('shopify_variant_id', ids)).data?.filter((p) => p.image_url) : [];
+        const note = [r.handoff && `Handed off to the team (${r.label || 'no label'})`, r.invoice && 'An invoice image would be sent'].filter(Boolean).join(' · ');
+        return { text: r.reply || '', photos, note: note || (r.reply ? '' : 'No reply') };
+      }
+    }
+    return { text: 'No answer. The bot server may be off.', failed: true };
+  };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text || chat.busy) return;
+    input.value = '';
+    const p = answer(text);   // history is read before this message is added
+    chat.turns.push({ role: 'customer', text }); chat.busy = true; draw();
+    const reply = await p.catch((err) => ({ text: 'Could not send: ' + err.message, failed: true }));
+    chat.turns.push({ role: 'brand', ...reply }); chat.busy = false;
+    if (ctx.state.botChat === chat && el.isConnected) { draw(); input.focus(); }
+  };
+  el.querySelectorAll('[data-quick]').forEach((b) => { b.onclick = () => { input.value = b.dataset.quick; form.requestSubmit(); }; });
+  el.querySelector('#new').onclick = () => { ctx.state.botChat = null; tryBot(el, ctx); };
+  draw();
 }
