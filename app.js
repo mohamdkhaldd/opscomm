@@ -53,6 +53,7 @@ export const PAGES = [
   { slug: 'inventory', title: 'Inventory', owners: ['S15'], group: 'Insights', icon: 'box' },
   { slug: 'ads', title: 'Ads', owners: ['S13'], group: 'Insights', icon: 'ads' },
   { slug: 'assistant', title: 'Business assistant', owners: ['S20-S21'], group: 'Insights', icon: 'spark' },
+  { slug: 'bot', title: 'Bot settings', owners: ['PLATFORM'], always: true, group: 'Platform', icon: 'spark' },
   { slug: 'brand', title: 'Brand & team', owners: ['PLATFORM'], always: true, group: 'Platform', icon: 'users' },
   { slug: 'status', title: 'System status', owners: ['PLATFORM'], always: true, group: 'Platform', icon: 'pulse' },
   { slug: 'plan', title: 'Build plan', owners: ['PLATFORM'], always: true, group: 'Platform', icon: 'plan' },
