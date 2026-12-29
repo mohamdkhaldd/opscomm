@@ -15,6 +15,13 @@ const STD = [
   ['complaint', 'Upset customer or complaint', 'Hand off'], ['thanks', 'Thanks and goodbye', 'Your text', 1], ['media', 'Sends a photo or voice note', 'Your text', 1], ['unclear', 'Message is not clear', 'Your text', 1],
 ];
 
+// what the system fills in between the two lines
+const MIDDLE = {
+  price: 'Product name: price (EGP)', sizes: 'Available sizes and variants with prices', availability: 'In stock or sold out', details: 'Details from the product description',
+  compare: 'The difference, from both product descriptions', order_status: 'Order number and current status', order_late: 'Order status and tracking',
+  cancel_change: 'Your cancel rule from the Policies tab', shipping: 'Shipping fee for the governorate and delivery time', human: 'The chat goes to your team', complaint: 'The chat goes to your team',
+};
+
 export default {
   async render(root, ctx) {
     const { C, page } = ctx, tab = ctx.state.botTab || 0;
@@ -35,11 +42,11 @@ async function standard(el, { sb, C, isAdmin: admin, isDemo }) {
     const area = (n, label) => `<textarea class="input" name="${n}" rows="2" dir="auto" placeholder="${label}" ${dis}>${C.esc(v[n] || '')}</textarea>`;
     return `<form data-key="${k}" style="display:grid;gap:6px;margin-bottom:18px">
       <div><b>${title}</b> <span class="sub">Data: ${source}</span></div>
-      ${area('before', 'Opening line (optional)')}${own ? area('info', 'The answer') : ''}${area('after', 'Closing line (optional)')}
+      ${area('before', 'Opening line (optional)')}${own ? area('info', 'Middle: write your answer') : `<div class="input sub" style="border-style:dashed">Middle (filled automatically): ${MIDDLE[k]}</div>`}${area('after', 'Closing line (optional)')}
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         ${isAdmin ? '<label class="sub">Image (optional) <input type="file" name="file" accept="image/jpeg,image/png"></label>' : ''}
         ${v.image ? `<a href="${C.esc(v.image)}" target="_blank" rel="noopener">Current image</a> <label><input type="checkbox" name="drop"> Remove</label>` : ''}
-        <label><input type="checkbox" name="on" ${v.on === false ? '' : 'checked'} ${dis}> On</label>
+        <label><input type="checkbox" name="on" ${v.on === false ? '' : 'checked'} ${dis}> Bot uses this answer</label>
         ${isAdmin ? '<button class="btn primary">Save</button>' : ''}<span class="msg"></span></div></form>`;
   };
   el.innerHTML = (isDemo ? C.panel('Preview only', '<p>You are signed in to the demo brand, so these fields are locked. Sign in with your own brand account to edit them.</p>') : '')
