@@ -10,6 +10,7 @@ const FORMS = {
   messenger: [['page_id', 'Page ID'], ['token', 'Page access token', 1]],
   bosta: [['api_key', 'Bosta API key', 1]],
 };
+import { SUPABASE_URL } from '../config.js';
 const DEMO = '00000000-0000-4000-a000-000000000001';
 const ROLES = ['owner', 'admin', 'agent', 'viewer'];
 const ERR = { not_allowed: 'No permission', bad_role: 'Unknown role', no_such_user: 'This e-mail has no account yet',
@@ -37,6 +38,13 @@ export default {
       const add = isAdmin ? `<div class="set-row"><div><input class="input" id="ne" type="email" placeholder="E-mail of an existing account"></div>
         <div><select class="input" id="nr">${opts('agent')}</select></div><div><button class="btn primary" data-add>Add</button></div></div>` : '';
       el.innerHTML = `<div class="msg tone-${tone}">${C.esc(note)}</div>` + C.panel('Connections', conn) + C.panel('Team', rows + add);
+      const mine0 = (await sb.from('brands').select('id')).data?.find((b) => b.id !== DEMO);
+      if (isAdmin && mine0 && ch.data.some((x) => x.kind === 'bosta' && x.status === 'connected')) {
+        const hook = await sb.rpc('brand_bosta_hook');
+        if (hook.data) el.insertAdjacentHTML('beforeend', C.panel('Bosta status updates', `<p class="sub">In Bosta: Settings, API Integration, Webhook. Copy these three values. Statuses are also checked every 15 minutes.</p>
+          <p>URL<br><code style="word-break:break-all">${C.esc(SUPABASE_URL)}/functions/v1/bosta-brand?b=${C.esc(mine0.id)}</code></p>
+          <p>Header name<br><code>x-opscomm-bosta</code></p><p>Header value<br><code style="word-break:break-all">${C.esc(hook.data)}</code></p>`));
+      }
       const mine = (await sb.from('brands').select('id,name')).data?.find((b) => b.id !== DEMO);
       if (mine && team.data.some((m) => m.email === ctx.user.email && m.role === 'owner')) {
         el.insertAdjacentHTML('beforeend', C.panel('Delete brand', `<p class="sub">Deletes "${C.esc(mine.name)}" and all its data. This cannot be undone.</p>
