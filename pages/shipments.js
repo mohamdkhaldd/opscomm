@@ -12,7 +12,7 @@ const SHIP_EN = { 'جديد': 'New', 'قيد التنفيذ': 'In progress', 'م
 export default {
   async render(el, ctx) {
     const { sb, C, page, user } = ctx;
-    const head = (x = '') => C.pageHead(page.title, 'Bosta shipments, failed deliveries and what the customer chose (S07). Updated from the Bosta API (demo server for now).',
+    const head = (x = '') => C.pageHead(page.title, 'Bosta shipments, failed deliveries and what the customer chose (S07). Updated from the Bosta API' + (ctx.isDemo ? ' (demo server for now).' : '.'),
       '<button class="btn" id="rf">Refresh</button>', page.group) + x;
     const wire = () => {
       const b = el.querySelector('#rf'); if (b) b.onclick = () => this.render(el, ctx);

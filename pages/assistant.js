@@ -2,7 +2,8 @@
 // the answer is built from the same numbers as the dashboard. Customers on WhatsApp, Messenger and Instagram cannot reach it.
 const TRY = ['بعنا كام امبارح؟', 'أكتر منتج اترجع الشهر اللي فات', 'أسوأ محافظة في آخر 90 يوم', 'أحسن إعلان بالربح الشهر اللي فات', 'فلوسنا اللي عند بوسطة كام؟', 'الإيراد الشهر ده مقارنة بالشهر اللي فات'];
 export default {
-  async render(el, { sb, C, page, settings }) {
+  async render(el, { sb, C, page, settings, isDemo }) {
+    if (!isDemo) { el.innerHTML = C.pageHead(page.title, '', '', page.group) + C.comingSoon('The assistant is not available for your brand yet. Your numbers are on the Dashboard.'); return; }
     const url = settings.s21_webhook_url;
     const [old, unk] = await Promise.all([
       sb.from('s21_chats').select('id,question,answer,calls,created_at').order('id', { ascending: false }).limit(20),

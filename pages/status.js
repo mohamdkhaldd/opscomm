@@ -3,6 +3,7 @@
 export default {
   async render(el, ctx) {
     const { sb, C, page, isAdmin } = ctx;
+    if (!ctx.isDemo) { el.innerHTML = C.pageHead(page.title) + C.comingSoon(); return; }
     const since = new Date(Date.now() - 864e5).toISOString();
     const [h, e, al, tk, hb] = await Promise.all([
       sb.from('platform_health').select('checks,checked_at').eq('id', 1).maybeSingle(),

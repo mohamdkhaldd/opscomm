@@ -24,7 +24,7 @@ export default {
       }));
     el.addEventListener('click', async (e) => {
       const code = e.target.closest('[data-rep]')?.dataset.rep; if (!code) return;
-      const r = await sb.from('platform_modules').select('name_en,name_ar,report_md,report_path').eq('code', code).single();
+      const r = await sb.rpc('platform_report', { p_code: code }).single();
       if (r.error) return C.modal(code, C.errorBox('Cannot open the report', r.error.message));
       C.modal(`${code} · ${r.data.name_en || r.data.name_ar}`, r.data.report_md ? `<div class="md">${C.md(r.data.report_md)}</div>`
         : `<p class="sub">The report is only on the laptop: ${C.esc(r.data.report_path)}</p>`);

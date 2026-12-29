@@ -93,6 +93,9 @@ export const feed = (items) => items.length
 /** page not built yet */
 export const notBuilt = (stageNo, systems) =>
   `<div class="notice"><div class="ic">${esc(stageNo)}</div><div><h3>Not built yet</h3><p>This page arrives in stage ${esc(stageNo)} of 28, filled by ${esc(systems)}.</p></div></div>`;
+/** a feature that customers do not have yet */
+export const comingSoon = (text = 'This page is not available yet.') =>
+  `<div class="notice"><div class="ic">…</div><div><h3>Coming soon</h3><p>${esc(text)}</p></div></div>`;
 /** system is building now */
 export const building = (systems) =>
   `<div class="notice"><div class="ic">…</div><div><h3>Being built now</h3><p>${esc(systems)} is working on this page. It fills in when that stage is done.</p></div></div>`;

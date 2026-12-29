@@ -59,6 +59,11 @@ export const PAGES = [
   { slug: 'settings', title: 'Settings', owners: ['PLATFORM'], always: true, group: 'Platform', icon: 'gear' },
 ];
 
+// internal pages of the platform itself: only the demo brand sees them
+const DEMO = '00000000-0000-4000-a000-000000000001';
+const INTERNAL = ['status', 'plan'];
+const visible = () => PAGES.filter((p) => ctx.isDemo || !INTERNAL.includes(p.slug));
+
 const root = document.getElementById('root');
 const ctx = { sb, C, user: null, isAdmin: false, modules: {}, settings: {}, PAGES };
 
@@ -160,13 +165,13 @@ function ownersState(page) {
 function shell() {
   const navItem = (p) => {
     const s = ownersState(p);
-    const dot = p.always ? '' : `<span class="dot ${s.live ? 'live' : s.building ? 'building' : ''}" title="${s.live ? 'Live' : s.building ? 'Building' : 'Not built'}"></span>`;
+    const dot = p.always || !ctx.isDemo ? '' : `<span class="dot ${s.live ? 'live' : s.building ? 'building' : ''}" title="${s.live ? 'Live' : s.building ? 'Building' : 'Not built'}"></span>`;
     return `<a href="#/${p.slug}" data-slug="${p.slug}">${ICON[p.icon] || ''}<span>${C.esc(p.title)}</span>${dot}</a>`;
   };
-  const groups = [...new Set(PAGES.map((p) => p.group))];
+  const groups = [...new Set(visible().map((p) => p.group))];
   root.innerHTML = `<div class="app" id="app">
     <aside class="side" id="side">${brand()}
-      <nav class="nav" id="nav">${groups.map((g) => `<div class="nav-label">${C.esc(g)}</div>${PAGES.filter((p) => p.group === g).map(navItem).join('')}`).join('')}</nav>
+      <nav class="nav" id="nav">${groups.map((g) => `<div class="nav-label">${C.esc(g)}</div>${visible().filter((p) => p.group === g).map(navItem).join('')}`).join('')}</nav>
       <div class="side-foot"><span class="who">${C.esc(ctx.user.email)}${ctx.isAdmin ? ' · admin' : ''}</span>
         <div class="row"><button id="tt">${theme.get() === 'dark' ? 'Light mode' : 'Dark mode'}</button><button id="lo">Sign out</button></div></div>
     </aside>
@@ -183,12 +188,13 @@ function shell() {
 }
 
 async function loadContext() {
-  const [mem, adm, mods, sets] = await Promise.all([
+  const [mem, adm, mods, sets, br] = await Promise.all([
     sb.rpc('platform_is_member'), sb.rpc('platform_is_admin'),
     sb.from('platform_modules').select('code,name_ar,name_en,stage_no,status,enabled,page_slug,built_at,report_path,notes'),
-    sb.from('platform_settings').select('key,value'),
+    sb.from('platform_settings').select('key,value'), sb.from('brands').select('id'),
   ]);
   if (mem.error) throw mem.error;
+  ctx.isDemo = br.data?.[0]?.id === DEMO;
   ctx.isMember = !!mem.data; ctx.isAdmin = !!adm.data;
   ctx.modules = Object.fromEntries((mods.data || []).map((m) => [m.code, m]));
   ctx.settings = Object.fromEntries((sets.data || []).map((s) => [s.key, s.value]));
@@ -198,11 +204,12 @@ let renderSeq = 0;
 async function route() {
   const main = document.getElementById('main'); if (!main) return;
   const slug = (location.hash.match(/^#\/([\w-]+)/) || [])[1] || 'inbox';
-  const page = PAGES.find((p) => p.slug === slug) || PAGES[0];
+  const page = visible().find((p) => p.slug === slug) || PAGES[0];
   document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('on', a.dataset.slug === page.slug));
   document.title = `OpsComm · ${page.title}`;
   const seq = ++renderSeq;
   const s = ownersState(page);
+  if (!ctx.isDemo && !page.always && !s.live) { main.innerHTML = C.pageHead(page.title, '', '', page.group) + C.comingSoon(); return; }
   if (!page.always && !s.live && !s.building) { main.innerHTML = C.pageHead(page.title, '', '', page.group) + C.notBuilt(s.stage, s.names); return; }
   main.innerHTML = C.pageHead(page.title, '', '', page.group) + C.loading();
   try {

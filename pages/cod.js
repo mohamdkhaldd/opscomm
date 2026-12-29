@@ -247,7 +247,7 @@ export default {
       for (const i of el.querySelectorAll('[data-pack]')) {
         const z = i.dataset.pack, price = Number(i.value), cur = curPrice(z);
         if (cur && Number(cur.price) === price) continue;
-        const { error } = await sb.from('s18_packaging_prices').upsert({ size: z, valid_from: from, label: SZ[z], price, updated_at: new Date().toISOString() }, { onConflict: 'size,valid_from' });
+        const { error } = await sb.from('s18_packaging_prices').upsert({ size: z, valid_from: from, label: SZ[z], price, updated_at: new Date().toISOString() }, { onConflict: 'brand_id,size,valid_from' });
         if (error) { pm.innerHTML = `<span class="tone-bad">${C.esc(error.message)}</span>`; ps.disabled = false; return; }
       }
       this.render(el, ctx);

@@ -12,7 +12,7 @@ const days = (d) => Math.max(0, Math.floor((Date.now() - new Date(d)) / 864e5));
 export default {
   async render(el, ctx) {
     const { sb, C, page } = ctx;
-    const head = (x = '') => C.pageHead(page.title, 'Shipments that stopped moving at Bosta, and claims for lost or damaged ones. Bosta is a demo server for now.', '<button class="btn" id="rf">Refresh</button>', page.group) + '<div id="msg"></div>' + x;
+    const head = (x = '') => C.pageHead(page.title, 'Shipments that stopped moving at Bosta, and claims for lost or damaged ones.' + (ctx.isDemo ? ' Bosta is a demo server for now.' : ''), '<button class="btn" id="rf">Refresh</button>', page.group) + '<div id="msg"></div>' + x;
     const say = (t, d) => { const m = el.querySelector('#msg'); if (m) m.innerHTML = C.errorBox(t, d); };
     const wire = () => {
       el.querySelector('#rf').onclick = () => this.render(el, ctx);

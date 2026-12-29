@@ -9,21 +9,22 @@ export default {
     const body = root.querySelector('#st-body');
     return tab === 0 ? costsTab(body, ctx) : this.system(body, ctx);
   },
-  async system(el, { sb, C, isAdmin, modules }) {
+  async system(el, { sb, C, isAdmin, modules, isDemo }) {
     const { data, error } = await sb.from('platform_settings').select('*').order('owner_system').order('key');
     if (error) { el.innerHTML = C.errorBox('Cannot read settings', error.message); return; }
     const groups = {};
-    for (const s of data) (groups[s.owner_system] ||= []).push(s);
+    // other brands see only what they can change
+    for (const s of data) if (isDemo || s.editable) (groups[s.owner_system] ||= []).push(s);
     const show = (v) => (typeof v === 'string' ? v : JSON.stringify(v));
     const row = (s) => `<div class="set-row" data-key="${C.esc(s.key)}">
       <div><div>${C.esc(s.label_en || s.label_ar)}</div><div class="k">${C.esc(s.key)}</div></div>
       <div><input class="input" value="${C.esc(show(s.value))}" ${isAdmin && s.editable ? '' : 'disabled'} data-type="${typeof s.value}">
         <div class="msg"></div></div>
       <div>${isAdmin && s.editable ? '<button class="btn primary" data-save>Save</button>' : `<span class="sub">${s.editable ? 'Admins only' : 'Fixed'}</span>`}</div></div>`;
-    el.innerHTML = Object.entries(groups).map(([sys, rows]) => C.panel(`${sys}${modules[sys] ? ' · ' + (modules[sys].name_en || modules[sys].name_ar) : ''}`, rows.map((s) => (s.key === 's17_email_from' ? '<div id="s17-senders"></div>' : row(s))).join(''))).join('');
+    el.innerHTML = Object.entries(groups).map(([sys, rows]) => C.panel(isDemo ? `${sys}${modules[sys] ? ' · ' + (modules[sys].name_en || modules[sys].name_ar) : ''}` : (modules[sys]?.name_en || modules[sys]?.name_ar || 'General'), rows.map((s) => (s.key === 's17_email_from' ? '<div id="s17-senders"></div>' : row(s))).join(''))).join('');
     const senders = data.find((s) => s.key === 's17_email_from'); if (senders) sendersSection(el.querySelector('#s17-senders'), sb, C, isAdmin, senders);   // S17
     await categoriesSection(el, sb, C, isAdmin);   // CHAT-PLUS
-    await dataSection(el, sb, C, isAdmin);
+    if (isDemo) await dataSection(el, sb, C, isAdmin);
     el.addEventListener('click', async (e) => {
       if (!e.target.hasAttribute('data-save')) return;
       const r = e.target.closest('.set-row'), inp = r.querySelector('input'), msg = r.querySelector('.msg');
