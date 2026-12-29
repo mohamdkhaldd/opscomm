@@ -46,7 +46,6 @@ async function standard(el, { sb, C, isAdmin: admin, isDemo }) {
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
         ${isAdmin ? '<label class="sub">Image (optional) <input type="file" name="file" accept="image/jpeg,image/png"></label>' : ''}
         ${v.image ? `<a href="${C.esc(v.image)}" target="_blank" rel="noopener">Current image</a> <label><input type="checkbox" name="drop"> Remove</label>` : ''}
-        <label><input type="checkbox" name="on" ${v.on === false ? '' : 'checked'} ${dis}> Bot uses this answer</label>
         ${isAdmin ? '<button class="btn primary">Save</button>' : ''}<span class="msg"></span></div></form>`;
   };
   el.innerHTML = (isDemo ? C.panel('Preview only', '<p>You are signed in to the demo brand, so these fields are locked. Sign in with your own brand account to edit them.</p>') : '')
@@ -67,7 +66,7 @@ async function standard(el, { sb, C, isAdmin: admin, isDemo }) {
     const cur = await sb.from('brand_profile').select('bot').single();
     if (cur.error) return fail(cur.error.message);
     const next = { ...(cur.data.bot || {}) };
-    next.std = { ...(next.std || {}), [k]: { before: val('before'), info: val('info'), after: val('after'), image, on: fm.elements.namedItem('on').checked } };
+    next.std = { ...(next.std || {}), [k]: { before: val('before'), info: val('info'), after: val('after'), image, on: true } };
     const r = await sb.from('brand_profile').update({ bot: next, updated_at: new Date().toISOString() }).eq('brand_id', data.brand_id).select('brand_id');
     if (r.error || r.data?.length !== 1) return fail(r.error?.message || 'no permission');
     std[k] = next.std[k];
