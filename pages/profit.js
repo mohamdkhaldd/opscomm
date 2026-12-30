@@ -8,7 +8,7 @@ const add = (rows, k) => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
 const pct = (a, b) => (b ? `${((100 * a) / b).toFixed(1)}%` : '—');
 const cairoMonth = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit' }).format(new Date()).slice(0, 7);
 const back = (n) => { const [y, m] = cairoMonth().split('-').map(Number); return new Date(Date.UTC(y, m - n, 1)).toISOString().slice(0, 10); };
-const monthName = (d) => new Intl.DateTimeFormat('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' }).format(new Date(d));
+const monthName = (d) => new Intl.DateTimeFormat(document.documentElement.lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' }).format(new Date(d));
 const group = (rows, key) => { const m = new Map(); for (const r of rows) { if (!m.has(r[key])) m.set(r[key], []); m.get(r[key]).push(r); } return [...m.values()]; };
 
 async function all(q) {

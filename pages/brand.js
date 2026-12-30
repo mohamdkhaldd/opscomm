@@ -6,7 +6,7 @@ const KINDS = [
 // fields each service asks for; the keys are checked by the brand-connect function and stored encrypted
 const FORMS = {
   shopify: [['shop', 'store.myshopify.com']],
-  whatsapp: [['phone_number_id', 'Phone number ID'], ['token', 'Access token', 1]],
+  whatsapp: [['phone_number_id', 'Phone number ID'], ['waba_id', 'WhatsApp Business Account ID'], ['app_id', 'Meta app ID'], ['app_secret', 'Meta app secret', 1], ['token', 'Access token', 1]],
   messenger: [['page_id', 'Page ID'], ['token', 'Page access token', 1]],
   bosta: [['api_key', 'Bosta API key', 1]],
 };
@@ -25,9 +25,9 @@ export default {
       if (ch.error || team.error) { el.innerHTML = C.errorBox('Cannot read the brand data', (ch.error || team.error).message); return; }
       const conn = KINDS.map(([k, name]) => {
         const c = ch.data.find((x) => x.kind === k && x.status !== 'disconnected');
-        const state = !c ? C.status('Not connected', 'info') : c.status === 'connected' ? C.status('Connected', 'ok') : C.status('Saved, not checked', 'wait');
+        const state = !c ? C.status('Not connected', 'info') : c.status === 'connected' ? C.status('Connected', 'ok') : k === 'shopify' ? C.status('Connect again', 'bad') : C.status('Saved, not checked', 'wait');
         let act = '<span class="sub">Not available yet</span>';
-        if (isAdmin && c) act = `<button class="btn" data-off="${k}">Disconnect</button>`;
+        if (isAdmin && c && !(k === 'shopify' && c.status === 'reconnect')) act = `<button class="btn" data-off="${k}">Disconnect</button>`;
         else if (isAdmin && FORMS[k]) act = FORMS[k].map(([f, label, secret]) => `<input class="input" type="${secret ? 'password' : 'text'}" data-f="${f}" placeholder="${label}" autocomplete="off">`).join(' ')
           + ` <button class="btn primary" data-connect="${k}">Connect</button>`;
         return `<div class="set-row"><div>${name}</div><div>${state}</div><div>${act}</div></div>`;
@@ -45,6 +45,12 @@ export default {
         if (hook.data) el.insertAdjacentHTML('beforeend', C.panel('Bosta status updates', `<p class="sub">In Bosta: Settings, API Integration, Webhook. Copy these three values. Statuses are also checked every 15 minutes.</p>
           <p>URL<br><code style="word-break:break-all">${C.esc(SUPABASE_URL)}/functions/v1/bosta-brand?b=${C.esc(mine0.id)}</code></p>
           <p>Header name<br><code>x-opscomm-bosta</code></p><p>Header value<br><code style="word-break:break-all">${C.esc(hook.data)}</code></p>`));
+      }
+      if (isAdmin && mine0 && ch.data.some((x) => x.kind === 'whatsapp' && x.status === 'connected')) {
+        const hook = await sb.rpc('brand_meta_hook');
+        if (hook.data) el.insertAdjacentHTML('beforeend', C.panel('WhatsApp webhook', `<p class="sub">Set automatically when you connect. If messages do not arrive, open your Meta app: WhatsApp, Configuration, Webhook. Paste these two values and subscribe to "messages". The app must be Live.</p>
+          <p>Callback URL<br><code style="word-break:break-all">${C.esc(SUPABASE_URL)}/functions/v1/meta-brand?b=${C.esc(mine0.id)}</code></p>
+          <p>Verify token<br><code style="word-break:break-all">${C.esc(hook.data)}</code></p>`));
       }
       if (isAdmin && mine0) {
         const has = (await sb.rpc('brand_has_ai_key')).data;
@@ -82,7 +88,7 @@ export default {
         const { data, error } = await sb.functions.invoke('brand-connect', { body: { kind: t.dataset.connect, values } });
         let why = data?.error;
         if (error) why = (await error.context?.json?.().catch(() => null))?.error || error.message;
-        await draw(why ? 'Not connected: ' + why : 'Connected', why ? 'bad' : 'ok');
+        await draw(why ? 'Not connected: ' + why : data?.warning ? 'Connected, but Meta refused the automatic setup: ' + data.warning : 'Connected', why || data?.warning ? 'bad' : 'ok');
       } else if (t.hasAttribute('data-aikey')) {
         const key = el.querySelector('#ak').value.trim(), out = el.querySelector('#ks');
         if (!key) { out.textContent = 'Paste the key first'; return; }

@@ -1,5 +1,6 @@
 // Settings: two tabs. "Costs & prices" (S19, costs.js) and "System": rows in platform_settings, each system adds its own (with label_en); editing is admin-only (RLS).
 import { costsTab } from './costs.js';
+import { isAr } from '../i18n.js';
 export default {
   async render(root, ctx) {
     const { C, isAdmin, page } = ctx, tab = ctx.state.settingsTab || 0;
@@ -15,13 +16,14 @@ export default {
     const groups = {};
     // other brands see only what they can change
     for (const s of data) if (isDemo || s.editable) (groups[s.owner_system] ||= []).push(s);
+    const name = (m) => (isAr ? m?.name_ar || m?.name_en : m?.name_en || m?.name_ar);
     const show = (v) => (typeof v === 'string' ? v : JSON.stringify(v));
     const row = (s) => `<div class="set-row" data-key="${C.esc(s.key)}">
-      <div><div>${C.esc(s.label_en || s.label_ar)}</div><div class="k">${C.esc(s.key)}</div></div>
+      <div><div>${C.esc(isAr ? s.label_ar || s.label_en : s.label_en || s.label_ar)}</div>${isAr ? '' : `<div class="k">${C.esc(s.key)}</div>`}</div>
       <div><input class="input" value="${C.esc(show(s.value))}" ${isAdmin && s.editable ? '' : 'disabled'} data-type="${typeof s.value}">
         <div class="msg"></div></div>
       <div>${isAdmin && s.editable ? '<button class="btn primary" data-save>Save</button>' : `<span class="sub">${s.editable ? 'Admins only' : 'Fixed'}</span>`}</div></div>`;
-    el.innerHTML = Object.entries(groups).map(([sys, rows]) => C.panel(isDemo ? `${sys}${modules[sys] ? ' · ' + (modules[sys].name_en || modules[sys].name_ar) : ''}` : (modules[sys]?.name_en || modules[sys]?.name_ar || 'General'), rows.map((s) => (s.key === 's17_email_from' ? '<div id="s17-senders"></div>' : row(s))).join(''))).join('');
+    el.innerHTML = Object.entries(groups).map(([sys, rows]) => C.panel(isDemo ? `${sys}${modules[sys] ? ' · ' + name(modules[sys]) : ''}` : (name(modules[sys]) || 'General'), rows.map((s) => (s.key === 's17_email_from' ? '<div id="s17-senders"></div>' : row(s))).join(''))).join('');
     const senders = data.find((s) => s.key === 's17_email_from'); if (senders) sendersSection(el.querySelector('#s17-senders'), sb, C, isAdmin, senders);   // S17
     await categoriesSection(el, sb, C, isAdmin);   // CHAT-PLUS
     if (isDemo) await dataSection(el, sb, C, isAdmin);

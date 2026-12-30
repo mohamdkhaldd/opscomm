@@ -4,6 +4,9 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import * as C from './components.js';
 import { initWaves } from './waves.js';
+import { initLang, isAr, setLang } from './i18n.js';
+
+await initLang();
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -90,7 +93,8 @@ function loginView(msg = '') {
       <button type="button" class="btn" id="gg" style="width:100%;justify-content:center;gap:10px;padding:10px;background:#fff;color:#1f1f1f;border:1px solid #747775;font-weight:500"><img src="https://developers.google.com/identity/images/g-logo.png" alt="" width="18" height="18">Continue with Google</button>
     </div>
     <button type="button" class="btn" id="su" style="width:100%;justify-content:center;margin-top:8px">Create account</button>
-    <button type="button" class="btn" id="fp" style="border:0;background:none;padding:0;color:var(--muted)">Forgot password?</button>
+    <div style="display:flex;justify-content:space-between"><button type="button" class="btn" id="fp" style="border:0;background:none;padding:0;color:var(--muted)">Forgot password?</button>
+    <button type="button" class="btn" id="lg" data-raw style="border:0;background:none;padding:0;color:var(--muted)">${isAr ? 'English' : 'العربية'}</button></div>
   </form></div>`;
   document.getElementById('lf').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -98,6 +102,7 @@ function loginView(msg = '') {
     const { error } = await sb.auth.signInWithPassword({ email: document.getElementById('em').value.trim(), password: document.getElementById('pw').value });
     if (error) lm.textContent = 'Wrong email or password.';
   });
+  document.getElementById('lg').onclick = () => setLang(isAr ? 'en' : 'ar');
   document.getElementById('su').onclick = async () => {
     const email = document.getElementById('em').value.trim(), password = document.getElementById('pw').value, lm = document.getElementById('lm');
     lm.className = 'msg tone-bad';
@@ -174,7 +179,7 @@ function shell() {
     <aside class="side" id="side">${brand()}
       <nav class="nav" id="nav">${groups.map((g) => `<div class="nav-label">${C.esc(g)}</div>${visible().filter((p) => p.group === g).map(navItem).join('')}`).join('')}</nav>
       <div class="side-foot"><span class="who">${C.esc(ctx.user.email)}${ctx.isAdmin ? ' · admin' : ''}</span>
-        <div class="row"><button id="tt">${theme.get() === 'dark' ? 'Light mode' : 'Dark mode'}</button><button id="lo">Sign out</button></div></div>
+        <div class="row"><button id="lg" data-raw>${isAr ? 'English' : 'العربية'}</button><button id="tt">${theme.get() === 'dark' ? 'Light mode' : 'Dark mode'}</button><button id="lo">Sign out</button></div></div>
     </aside>
     <div style="min-width:0">
       <div class="topbar"><button class="burger" id="menu" aria-label="Menu"><span></span><span></span><span></span></button>${brand()}</div>
@@ -184,6 +189,7 @@ function shell() {
   document.getElementById('menu').onclick = (e) => { e.stopPropagation(); app.classList.toggle('open'); };
   document.getElementById('nav').addEventListener('click', () => app.classList.remove('open'));
   document.addEventListener('click', (e) => { if (app.classList.contains('open') && !document.getElementById('side').contains(e.target)) app.classList.remove('open'); });
+  document.getElementById('lg').onclick = () => setLang(isAr ? 'en' : 'ar');
   document.getElementById('tt').onclick = (e) => { const t = theme.get() === 'dark' ? 'light' : 'dark'; theme.set(t); e.target.textContent = t === 'dark' ? 'Light mode' : 'Dark mode'; };
   document.getElementById('lo').onclick = () => sb.auth.signOut();
 }

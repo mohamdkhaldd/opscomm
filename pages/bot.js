@@ -27,9 +27,9 @@ export default {
   async render(root, ctx) {
     const { C, page } = ctx, tab = ctx.state.botTab || 0;
     root.innerHTML = C.pageHead('Bot settings', '', '', page.group)
-      + `<div id="tabs" style="margin-bottom:12px">${C.seg(['Standard questions', 'Custom questions', 'Policies', 'Try the bot', 'Test'], tab)}</div><div id="body"></div>`;
+      + `<div id="tabs" style="margin-bottom:12px">${C.seg(['Standard questions', 'Custom questions', 'Policies', 'Language & products', 'Try the bot', 'Test'], tab)}</div><div id="body"></div>`;
     root.querySelectorAll('#tabs [data-seg]').forEach((b) => { b.onclick = () => { ctx.state.botTab = Number(b.dataset.seg); this.render(root, ctx); }; });
-    return [standard, faq, policies, tryBot, testRun][tab](root.querySelector('#body'), ctx);
+    return [standard, faq, policies, language, tryBot, testRun][tab](root.querySelector('#body'), ctx);
   },
 };
 
@@ -118,7 +118,7 @@ async function faq(el, { sb, C, isAdmin }) {
 
 async function policies(el, { sb, C, isAdmin, isDemo }) {
   if (isDemo) { el.innerHTML = C.panel('Policies', DEMO_NOTE); return; }
-  const { data, error } = await sb.from('brand_profile').select('brand_id,bot,policies,tone,delivery_days').single();
+  const { data, error } = await sb.from('brand_profile').select('brand_id,bot,policies,tone,delivery_days,shop_policies,shop_policies_at').single();
   if (error) { el.innerHTML = C.errorBox('Cannot read the settings', error.message); return; }
   const b = data.bot || {}, dis = isAdmin ? '' : 'disabled';
   const line = (n, label, v) => `<label style="display:grid;gap:4px">${label}<input class="input" name="${n}" value="${C.esc(v || '')}" ${dis}></label>`;
@@ -134,6 +134,35 @@ async function policies(el, { sb, C, isAdmin, isDemo }) {
     ${line('work_hours_text', 'Team working hours', b.work_hours_text)}${line('store_url', 'Website link', b.store_url)}
     ${line('greeting', 'Greeting (first message only)', b.greeting)}
     <div>${isAdmin ? '<button class="btn primary">Save</button>' : ''} <span class="msg"></span></div></form>`);
+  const shop = Object.entries(data.shop_policies || {});
+  el.insertAdjacentHTML('beforeend', C.panel('Policies from Shopify', `<p class="sub">Copied from your store once a day. The bot reads refund, shipping, terms of sale and contact. If they say something different from the text above, the text above wins.</p>
+    ${shop.length ? shop.map(([, p]) => `<details style="margin-bottom:8px"><summary data-raw>${C.esc(p.title)}</summary><div data-raw dir="auto" style="white-space:pre-wrap;padding:8px 0">${C.esc(p.text)}</div></details>`).join('') : '<p class="muted">Nothing copied yet.</p>'}
+    ${isAdmin ? `<label><input type="checkbox" id="usp" ${b.use_shop_policies === false ? '' : 'checked'}> The bot uses these policies</label>
+    <div style="margin-top:8px"><button type="button" class="btn" id="pull">Copy from Shopify now</button> <span class="msg" id="pm"></span></div>` : ''}`));
+  const zones = await sb.from('s02_shipping_zones').select('zone,fee,governorates').order('fee');
+  el.insertAdjacentHTML('beforeend', C.panel('Shipping fees', zones.error ? C.errorBox('Cannot read the shipping fees', zones.error.message) : `<p class="sub">What the bot tells customers and adds to chat orders. Use the same fees as your store.</p>`
+    + zones.data.map((z) => `<div class="set-row" data-zone="${C.esc(z.zone)}"><div><b>${C.esc(z.zone)}</b><div class="sub">${C.esc((z.governorates || []).join(', '))}</div></div>
+      <div><input class="input" type="number" min="0" step="1" value="${Number(z.fee)}" aria-label="Fee (EGP)" ${dis}> EGP</div><div>${isAdmin ? '<button type="button" class="btn" data-fee>Save</button>' : ''} <span class="msg"></span></div></div>`).join('')));
+  const say = (m, ok, text) => { m.className = `msg tone-${ok ? 'ok' : 'bad'}`; m.textContent = text; };
+  el.querySelectorAll('[data-fee]').forEach((x) => { x.onclick = async () => {
+    const row = x.closest('[data-zone]'), r = await sb.rpc('brand_zone_fee_set', { p_zone: row.dataset.zone, p_fee: Number(row.querySelector('input').value) });
+    say(row.querySelector('.msg'), !r.error, r.error ? 'Not saved: ' + r.error.message : 'Saved');
+  }; });
+  if (el.querySelector('#pull')) {
+    el.querySelector('#pull').onclick = async (e) => {
+      const m = el.querySelector('#pm'); e.target.disabled = true; say(m, true, 'Copying…');
+      const { data: d, error: er } = await sb.functions.invoke('shopify-token', { body: {} });
+      const why = er && ((await er.context?.json?.().catch(() => null))?.error || er.message);
+      if (why) { e.target.disabled = false; say(m, false, why); return; }
+      if (!d.count) { e.target.disabled = false; say(m, false, 'Your store has no policies yet. Write them in Shopify: Settings, Policies.'); return; }
+      policies(el, { sb, C, isAdmin, isDemo });
+    };
+    el.querySelector('#usp').onchange = async (e) => {
+      const cur = await sb.from('brand_profile').select('bot').single();
+      const r = cur.error ? cur : await sb.from('brand_profile').update({ bot: { ...(cur.data.bot || {}), use_shop_policies: e.target.checked } }).eq('brand_id', data.brand_id).select('brand_id');
+      say(el.querySelector('#pm'), !r.error && r.data?.length === 1, r.error || r.data?.length !== 1 ? 'Not saved: ' + (r.error?.message || 'no permission') : 'Saved');
+    };
+  }
   el.querySelector('form').onsubmit = async (e) => {
     e.preventDefault();
     const fm = e.target.elements, v = (n) => fm[n].value.trim(), msg = e.target.querySelector('.msg');
@@ -144,6 +173,39 @@ async function policies(el, { sb, C, isAdmin, isDemo }) {
       .eq('brand_id', data.brand_id).select('brand_id');
     const ok = !r.error && r.data?.length === 1;
     msg.className = `msg tone-${ok ? 'ok' : 'bad'}`; msg.textContent = ok ? 'Saved' : 'Not saved: ' + (r.error?.message || 'no permission');
+  };
+}
+
+// Reply language, and which product names the bot uses.
+async function language(el, { sb, C, isAdmin, isDemo }) {
+  if (isDemo) { el.innerHTML = C.panel('Language & products', DEMO_NOTE); return; }
+  const [pf, pr] = await Promise.all([sb.from('brand_profile').select('brand_id,bot').single(), sb.from('products').select('shopify_variant_id,title,title_ar,title_en').order('title').limit(1000)]);
+  if (pf.error || pr.error) { el.innerHTML = C.errorBox('Cannot read the settings', (pf.error || pr.error).message); return; }
+  const b = pf.data.bot || {}, dis = isAdmin ? '' : 'disabled';
+  const radio = (name, now, list) => list.map(([v, t]) => `<label style="display:block;margin-bottom:6px"><input type="radio" name="${name}" value="${v}" ${v === now ? 'checked' : ''} ${dis}> ${t}</label>`).join('');
+  el.innerHTML = C.panel('Language', `<form id="lf" style="display:grid;gap:14px">
+      <div><b>The bot replies in</b><div style="margin-top:6px">${radio('reply_lang', b.reply_lang || 'ar', [['ar', 'Arabic (Egyptian)'], ['en', 'English']])}</div></div>
+      <div><b>Product names in replies</b><div style="margin-top:6px">${radio('product_lang', b.product_lang || 'site', [['site', 'As written on your store'], ['ar', 'Arabic names from the list below'], ['en', 'English names from the list below']])}</div></div>
+      <div>${isAdmin ? '<button class="btn primary">Save</button>' : ''} <span class="msg"></span></div></form>`)
+    + C.panel('Product names', pr.data.length ? `<p class="sub">Fill only the names you want to change. Empty = the name on your store.</p>
+      ${pr.data.map((p) => `<div class="set-row" data-id="${p.shopify_variant_id}"><div data-raw dir="auto">${C.esc(p.title)}</div>
+        <div><input class="input" name="ar" dir="rtl" maxlength="200" placeholder="Arabic name" value="${C.esc(p.title_ar || '')}" ${dis}></div>
+        <div><input class="input" name="en" dir="ltr" maxlength="200" placeholder="English name" value="${C.esc(p.title_en || '')}" ${dis}></div></div>`).join('')}
+      ${isAdmin ? '<button class="btn primary" id="names" style="margin-top:10px">Save names</button> <span class="msg" id="nm"></span>' : ''}` : '<p class="muted">No products yet. Connect Shopify first.</p>');
+  const say = (m, err) => { m.className = `msg tone-${err ? 'bad' : 'ok'}`; m.textContent = err ? 'Not saved: ' + err : 'Saved'; };
+  el.querySelector('#lf').onsubmit = async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target), cur = await sb.from('brand_profile').select('bot').single();
+    if (cur.error) return say(e.target.querySelector('.msg'), cur.error.message);
+    const r = await sb.from('brand_profile').update({ bot: { ...(cur.data.bot || {}), reply_lang: f.get('reply_lang'), product_lang: f.get('product_lang') }, updated_at: new Date().toISOString() })
+      .eq('brand_id', pf.data.brand_id).select('brand_id');
+    say(e.target.querySelector('.msg'), r.error?.message || (r.data?.length === 1 ? '' : 'no permission'));
+  };
+  const save = el.querySelector('#names');
+  if (save) save.onclick = async () => {
+    const rows = [...el.querySelectorAll('[data-id]')].map((x) => ({ id: x.dataset.id, ar: x.querySelector('[name=ar]').value, en: x.querySelector('[name=en]').value }));
+    const r = await sb.rpc('brand_product_names_save', { p_rows: rows });
+    say(el.querySelector('#nm'), r.error?.message);
   };
 }
 
@@ -163,7 +225,7 @@ async function tryBot(el, ctx) {
   const draw = () => {
     const box = el.querySelector('#turns');
     box.innerHTML = chat.turns.map((t) => `<div style="align-self:${t.role === 'customer' ? 'flex-end' : 'flex-start'};max-width:85%;border-radius:14px;padding:8px 12px;background:rgba(128,128,128,${t.role === 'customer' ? '.28' : '.12'})">
-      ${t.text ? `<div dir="auto" style="white-space:pre-wrap">${C.esc(t.text)}</div>` : ''}
+      ${t.text ? `<div data-raw dir="auto" style="white-space:pre-wrap">${C.esc(t.text)}</div>` : ''}
       ${t.photos?.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${t.photos.map((p) => `<a href="${C.esc(p.image_url)}" target="_blank" rel="noopener"><img src="${C.esc(p.image_url)}" alt="${C.esc(p.title_ar || p.title || '')}" style="width:72px;height:72px;object-fit:cover;border-radius:8px"></a>`).join('')}</div>` : ''}
       ${t.note ? `<div class="sub">${C.esc(t.note)}</div>` : ''}</div>`).join('')
       + (chat.busy ? '<div class="sub">The bot is typing…</div>' : '');

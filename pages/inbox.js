@@ -5,6 +5,7 @@ async function ownInbox(el, { sb, C, page }) {
   el.innerHTML = C.pageHead('Inbox', '', '', page.group) + `<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start">
     <div id="list" class="panel" style="flex:1 1 240px;max-height:70vh;overflow:auto;padding:8px"></div>
     <div class="panel" style="flex:3 1 320px;padding:12px">
+      <div id="who" style="display:none;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px"></div>
       <div id="thread" style="height:55vh;overflow:auto;display:flex;flex-direction:column;gap:8px"><p class="muted">Choose a conversation.</p></div>
       <form id="send" style="display:none;gap:8px;margin-top:10px"><input class="input" id="txt" maxlength="1000" placeholder="Write a reply" autocomplete="off" style="flex:1" dir="auto"><button class="btn primary">Send</button></form>
       <div class="msg tone-bad" id="err"></div>
@@ -13,18 +14,26 @@ async function ownInbox(el, { sb, C, page }) {
   let convs = [], open = null, last = '';
 
   async function list() {
-    const { data, error } = await sb.from('s04_conversations').select('id,customer_id,channel,external_id,last_inbound_at')
-      .order('last_inbound_at', { ascending: false, nullsFirst: false }).limit(100);
+    const { data, error } = await sb.from('s04_conversations').select('id,customer_id,channel,external_id,last_inbound_at,handoff_at,handoff_note,bot_paused_until')
+      .order('handoff_at', { ascending: false, nullsFirst: false }).order('last_inbound_at', { ascending: false, nullsFirst: false }).limit(100);
     if (error) { $('list').innerHTML = C.errorBox('Conversations did not load', error.message); return; }
     const ids = data.map((c) => c.customer_id);
     const who = ids.length ? (await sb.from('customers').select('id,name,phone').in('id', ids)).data || [] : [];
     convs = data.map((c) => ({ ...c, name: who.find((w) => w.id === c.customer_id)?.name || who.find((w) => w.id === c.customer_id)?.phone || c.external_id }));
     $('list').innerHTML = convs.length ? convs.map((c) => `<button class="btn" data-id="${c.id}" style="display:block;width:100%;text-align:start;margin-bottom:6px${c.id === open ? ';outline:2px solid currentColor' : ''}">
-      <span dir="auto">${C.esc(c.name)}</span><br><span class="muted">${C.esc(c.channel)}</span></button>`).join('')
+      <span data-raw dir="auto">${C.esc(c.name)}</span><br><span class="muted">${C.esc(c.channel)}</span>${c.handoff_at ? ' ' + C.status('Needs a reply', 'bad') : ''}</button>`).join('')
       : '<p class="muted">No messages yet. They appear here when customers write to your connected channels.</p>';
   }
 
+  // a chat the bot handed to the team, or that a person answered: the bot is quiet until it is given back
+  function head() {
+    const c = convs.find((x) => x.id === open), quiet = c && (c.handoff_at || new Date(c.bot_paused_until || 0) > new Date());
+    $('who').style.display = quiet ? 'flex' : 'none';
+    if (quiet) $('who').innerHTML = `<span class="sub">The bot is quiet in this chat.${c.handoff_note ? ` <span data-raw dir="auto">${C.esc(c.handoff_note)}</span>` : ''}</span><button type="button" class="btn" data-back>Give back to the bot</button>`;
+  }
+
   async function thread() {
+    head();
     const c = convs.find((x) => x.id === open); if (!c) return;
     const { data, error } = await sb.from('messages').select('id,direction,body,msg_type,sent_at')
       .eq('customer_id', c.customer_id).eq('channel', c.channel).order('sent_at', { ascending: false }).limit(100);
@@ -32,14 +41,21 @@ async function ownInbox(el, { sb, C, page }) {
     if (error) { $('thread').innerHTML = C.errorBox('Messages did not load', error.message); return; }
     const key = c.id + (data[0]?.id || '') + data.length; if (key === last) return; last = key;
     $('thread').innerHTML = data.reverse().map((m) => `<div style="align-self:${m.direction === 'out' ? 'flex-end' : 'flex-start'};max-width:80%;padding:8px 12px;border-radius:12px;border:1px solid var(--muted)">
-      <div dir="auto" style="white-space:pre-wrap">${C.esc(m.body || '[' + (m.msg_type || 'attachment') + ']')}</div>
-      <div class="muted" style="font-size:11px">${m.sent_at ? new Date(m.sent_at).toLocaleString() : ''}</div></div>`).join('');
+      <div data-raw dir="auto" style="white-space:pre-wrap">${C.esc(m.body || '[' + (m.msg_type || 'attachment') + ']')}</div>
+      <div class="muted" style="font-size:11px">${m.sent_at ? C.date(m.sent_at) : ''}</div></div>`).join('');
     $('thread').scrollTop = $('thread').scrollHeight;
   }
 
   $('list').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-id]'); if (!b) return;
     open = b.dataset.id; last = ''; $('err').textContent = ''; $('txt').value = ''; $('send').style.display = 'flex';
+    await list(); await thread();
+  });
+  $('who').addEventListener('click', async (e) => {
+    if (!e.target.hasAttribute('data-back')) return;
+    e.target.disabled = true;
+    const { error } = await sb.rpc('brand_handoff_done', { p_conversation: open });
+    if (error) $('err').textContent = error.message;
     await list(); await thread();
   });
   $('send').addEventListener('submit', async (e) => {

@@ -2,15 +2,16 @@
 // UI language: English. Data (names, products) can be Arabic: tables and feeds handle mixed text.
 // Pass user data through esc() (the helpers here already do).
 
+import { isAr } from './i18n.js';
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = new Intl.NumberFormat('en-US');
 export const num = (n) => (n === null || n === undefined || n === '' ? '—' : nf.format(Number(n)));
-export const money = (n) => (n === null || n === undefined ? '—' : `${nf.format(Math.round(Number(n)))} EGP`);
+export const money = (n) => (n === null || n === undefined ? '—' : `${nf.format(Math.round(Number(n)))} ${isAr ? 'جنيه' : 'EGP'}`);
 export const date = (d, withTime = true) => {
   if (!d) return '—';
   const o = { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', year: 'numeric' };
   if (withTime) Object.assign(o, { hour: 'numeric', minute: '2-digit' });
-  return new Intl.DateTimeFormat('en-GB', o).format(new Date(d));
+  return new Intl.DateTimeFormat(isAr ? 'ar-EG-u-nu-latn' : 'en-GB', o).format(new Date(d));
 };
 
 /** page header: pageHead('Orders', 'Last 30 days', actionsHtml, 'Operations') */
