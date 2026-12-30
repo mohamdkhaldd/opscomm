@@ -57,6 +57,7 @@ export async function setup(el, ctx) {
   const found = () => C.panel('What the bot learned', `
     ${chips([C.status(`Products: ${s.products}`, 'ok'), C.status(`With a description: ${s.described}`, s.described < s.products ? 'wait' : 'ok'), ...(s.no_image ? [C.status(`Without a photo: ${s.no_image}`, 'wait')] : []), ...(s.no_price ? [C.status(`Without a price: ${s.no_price}`, 'bad')] : []), ...(s.jobs.failed ? [C.status('Some products were not read', 'bad')] : [])])}
     ${s.categories.length ? `<div class="sub">Product types</div>${chips(s.categories.map((c) => `<span class="st tone-info" data-raw>${C.esc(c.name)} (${c.n})</span>`))}` : ''}
+    ${s.facts.description ? `<div class="set-row"><div>What you sell</div><div data-raw dir="auto">${C.esc(s.facts.description)}</div><div></div></div>` : ''}
     ${facts.map(([k, t]) => `<div class="set-row"><div>${t}</div><div data-raw dir="auto">${C.esc(s.facts[k].value)}<div class="sub" dir="auto">${C.esc(s.facts[k].quote)}</div></div><div>${C.status('From your store', 'ok')}</div></div>`).join('')}
     ${s.described < s.products ? '<p class="sub">Products without a description: the bot gives the price and sizes only. It does not invent details.</p>' : ''}`);
   if (!s.applied_at) {

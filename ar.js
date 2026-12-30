@@ -1642,4 +1642,5 @@ export default {
   "write what to change": "اكتب عايز تغير إيه",
   "No": "لأ",
   "Customer messages wait in the inbox until you turn it on.": "رسايل العملاء بتستنى في صندوق الرسائل لحد ما تشغله.",
+  "What you sell": "بتبيع إيه",
 };
