@@ -1,5 +1,6 @@
 // Bot settings per brand: standard questions + policies (brand_profile.bot) and custom Q&A (s02_faq). Writes are admin-only (RLS).
 import { testRun } from './test.js';
+import { setup } from './bot-setup.js';
 const ACTIONS = { reply: 'Reply', reply_handoff: 'Reply and hand off', handoff_silent: 'Hand off silently' };
 const LABELS = ['ai_no_answer', 'order_change', 'damaged_product', 'missing_item', 'shipping_issue'];
 const DEMO_NOTE = '<p>The demo brand keeps its own setup. These settings apply to other brands.</p>';
@@ -25,11 +26,12 @@ const MIDDLE = {
 
 export default {
   async render(root, ctx) {
-    const { C, page } = ctx, tab = ctx.state.botTab || 0;
+    const { C, page } = ctx, tab = ctx.state.botTab || 0, sub = ctx.state.botSub || 0;
     root.innerHTML = C.pageHead('Bot settings', '', '', page.group)
-      + `<div id="tabs" style="margin-bottom:12px">${C.seg(['Standard questions', 'Custom questions', 'Policies', 'Language & products', 'Try the bot', 'Test'], tab)}</div><div id="body"></div>`;
+      + `<div id="tabs" style="margin-bottom:12px">${C.seg(['Set up the bot', 'Custom questions', 'Try the bot', 'Test', 'Advanced'], tab)}</div>${tab === 4 ? `<div id="subs" style="margin-bottom:12px">${C.seg(['Standard questions', 'Policies', 'Language & products'], sub)}</div>` : ''}<div id="body"></div>`;
     root.querySelectorAll('#tabs [data-seg]').forEach((b) => { b.onclick = () => { ctx.state.botTab = Number(b.dataset.seg); this.render(root, ctx); }; });
-    return [standard, faq, policies, language, tryBot, testRun][tab](root.querySelector('#body'), ctx);
+    root.querySelectorAll('#subs [data-seg]').forEach((b) => { b.onclick = () => { ctx.state.botSub = Number(b.dataset.seg); this.render(root, ctx); }; });
+    return (tab === 4 ? [standard, policies, language][sub] : [setup, faq, tryBot, testRun][tab])(root.querySelector('#body'), ctx);
   },
 };
 
