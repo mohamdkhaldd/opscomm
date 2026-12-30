@@ -1471,4 +1471,5 @@ export default {
   "PLATFORM": "المنصة",
   "Shopify refused: {}": "رفض Shopify: {}",
   "This is not a Shopify orders export. Missing columns: {}": "هذا ليس ملف تصدير أوردرات من Shopify. الأعمدة الناقصة: {}",
+  "Update permissions": "تحديث الصلاحيات",
 };

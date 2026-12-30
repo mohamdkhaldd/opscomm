@@ -27,7 +27,8 @@ export default {
         const c = ch.data.find((x) => x.kind === k && x.status !== 'disconnected');
         const state = !c ? C.status('Not connected', 'info') : c.status === 'connected' ? C.status('Connected', 'ok') : k === 'shopify' ? C.status('Connect again', 'bad') : C.status('Saved, not checked', 'wait');
         let act = '<span class="sub">Not available yet</span>';
-        if (isAdmin && c && !(k === 'shopify' && c.status === 'reconnect')) act = `<button class="btn" data-off="${k}">Disconnect</button>`;
+        if (isAdmin && c && !(k === 'shopify' && c.status === 'reconnect')) act = (k === 'shopify' && c.status === 'connected' ? `<input type="hidden" data-f="shop" value="${C.esc(c.label)}"><button class="btn" data-connect="shopify">Update permissions</button> ` : '')
+          + `<button class="btn" data-off="${k}">Disconnect</button>`;
         else if (isAdmin && FORMS[k]) act = FORMS[k].map(([f, label, secret]) => `<input class="input" type="${secret ? 'password' : 'text'}" data-f="${f}" placeholder="${label}" autocomplete="off">`).join(' ')
           + ` <button class="btn primary" data-connect="${k}">Connect</button>`;
         return `<div class="set-row"><div>${name}</div><div>${state}</div><div>${act}</div></div>`;
