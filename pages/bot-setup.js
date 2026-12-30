@@ -8,7 +8,7 @@ const ASK = [
   ['returns', 'What is your return policy?', 0, [['14 days, unused', 'الاسترجاع أو الاستبدال خلال 14 يوم من الاستلام لو المنتج زي ما هو ومتفتحش.'], ['Only if damaged or wrong', 'الاسترجاع أو الاستبدال بس لو المنتج وصل تالف أو غلط.'], ['No returns', 'مفيش استرجاع أو استبدال بعد الاستلام.']]],
   ['cancel', 'Can a customer cancel or change an order?', 0, [['Yes, before it ships', 'yes'], ['No', 'no']]],
   ['hours', 'When does your team work?', 0, [['Sat-Thu, 10 to 6', 'من السبت للخميس من 10 الصبح لـ 6 المسا'], ['Sun-Thu, 9 to 5', 'من الأحد للخميس من 9 الصبح لـ 5 المسا'], ['Every day, 10 to 10', 'كل يوم من 10 الصبح لـ 10 بالليل']]],
-  ['wholesale', 'Do you sell wholesale?', 0, [['Yes, the team follows up', 'أيوه متاح جملة. اطلب من العميل المنتج والكمية ورقم الموبايل، وحول المحادثة للفريق.'], ['No', 'مفيش بيع جملة، البيع قطاعي بس.']]],
+  ['wholesale', 'Do you sell wholesale?', 0, [['Yes, the team follows up', 'أيوه متاح جملة يا فندم. ممكن المنتج والكمية ورقم الموبايل، والفريق هيتواصل مع حضرتك؟'], ['No', 'مفيش بيع جملة، البيع قطاعي بس.']]],
   ['shelf_life', 'How long is the shelf life?', 0, [['Printed on each pack', 'تاريخ الصلاحية مكتوب على كل عبوة.'], ['6 months or more', 'الصلاحية 6 شهور على الأقل من يوم الاستلام.'], ['1 year or more', 'الصلاحية سنة على الأقل من يوم الاستلام.']]],
 ];
 const FACT = { delivery_days: 'Delivery time', returns: 'Returns', payment: 'Payment', hours: 'Working hours', shelf_life: 'Shelf life', cancel: 'Cancelling' };
