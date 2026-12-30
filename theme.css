@@ -1,7 +1,7 @@
 /* OpsComm theme (fixed). English, left-to-right. Deep navy night with an aurora at the bottom and a soft
    spotlight that follows the mouse. Solid cards, column micro-charts, timeline feed, segmented filters.
    Every page and every system uses these variables + components.js. Do NOT restyle inside a page. */
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700;800&display=swap');
 
 :root{
   --font:'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -27,7 +27,7 @@
 }
 
 /* Arabic (html dir=rtl, set by i18n.js) */
-[dir=rtl]{--font:'IBM Plex Sans Arabic','Inter',system-ui,'Segoe UI',Tahoma,sans-serif;--font-head:var(--font)}
+[dir=rtl]{--font:'IBM Plex Sans Arabic','Inter',system-ui,'Segoe UI',Tahoma,sans-serif;--font-head:'Cairo',var(--font)}
 [dir=rtl] .side{border-right:0;border-left:1px solid var(--line)}
 [dir=rtl] .nav a.on:before{left:auto;right:-12px;border-radius:3px 0 0 3px}
 [dir=rtl] .nav a .dot,[dir=rtl] .feed .it .when{margin-left:0;margin-right:auto}
@@ -201,3 +201,6 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   .frame.full{position:fixed;inset:0;height:100vh;z-index:60;border:0;border-radius:0}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* connect help */
+.how{margin-top:8px;font-size:13px;color:var(--muted)}.how summary{cursor:pointer;color:var(--accent-text)}.how ol{margin:8px 0 0;padding-inline-start:20px;display:grid;gap:6px}.how code{direction:ltr;unicode-bidi:isolate;word-break:break-word;font-size:12px}.how .own{margin-top:8px}

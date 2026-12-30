@@ -7,8 +7,27 @@ const KINDS = [
 const FORMS = {
   shopify: [['shop', 'store.myshopify.com']],
   whatsapp: [['phone_number_id', 'Phone number ID'], ['waba_id', 'WhatsApp Business Account ID'], ['app_id', 'Meta app ID'], ['app_secret', 'Meta app secret', 1], ['token', 'Access token', 1]],
-  messenger: [['page_id', 'Page ID'], ['token', 'Page access token', 1]],
+  messenger: [['page_id', 'Page ID'], ['app_id', 'Meta app ID'], ['app_secret', 'Meta app secret', 1], ['token', 'Access token', 1]],
+  instagram: [['page_id', 'ID of the Facebook page linked to Instagram'], ['app_id', 'Meta app ID'], ['app_secret', 'Meta app secret', 1], ['token', 'Access token', 1]],
   bosta: [['api_key', 'Bosta API key', 1]],
+};
+// a store that cannot use the one-click button: the brand's own Shopify app
+const OWN_APP = [['shop', 'store.myshopify.com'], ['client_id', 'Client ID'], ['client_secret', 'Client secret', 1]];
+const APP_STEPS = ['Open developers.facebook.com, My Apps, Create app, and choose your business. One app is enough for WhatsApp, Messenger and Instagram.',
+  'App settings, Basic: copy the App ID and the App secret. Add a privacy policy link, then switch the app to Live.'];
+const TOKEN = 'Open business.facebook.com, Settings, System users: add an admin system user and press Generate token. Choose your app, expiry Never, and these permissions:';
+const HELP = {
+  shopify: ['Press Connect, sign in to your store and accept. If Shopify does not allow the app on your store, use your own Shopify app below.'],
+  own: ['Open dev.shopify.com with the account that owns the store, and create an app.', 'In the app version, add these access scopes, then release it:', '=read_products, read_inventory, read_orders, write_orders, write_draft_orders, read_customers, read_legal_policies',
+    'Install the app on your store.', 'App settings: copy the Client ID and the Client secret here.'],
+  whatsapp: [...APP_STEPS, 'Add WhatsApp to the app. In WhatsApp, API Setup: add your number, then copy the Phone number ID and the WhatsApp Business Account ID.',
+    TOKEN, '=whatsapp_business_messaging, whatsapp_business_management', 'Give the system user full access to the app and to the WhatsApp account, then paste the token here. The rest is set automatically.',
+    'Add a payment method in WhatsApp Manager. Without it, order confirmations and reminders are not sent.'],
+  messenger: [...APP_STEPS, 'Add Messenger to the app. Give the system user full access to your page and to the app.', TOKEN, '=pages_messaging, pages_manage_metadata, pages_show_list, business_management',
+    'Page ID: open your page, About, Page transparency.'],
+  instagram: ['The Instagram account must be a professional account, linked to your Facebook page.', 'In the Instagram app: Settings, Messages, Connected tools: allow access to messages.', ...APP_STEPS,
+    'Add Messenger to the app. Give the system user full access to your page and to the app.', TOKEN, '=instagram_basic, instagram_manage_messages, pages_messaging, pages_manage_metadata, pages_show_list, business_management'],
+  bosta: ['In Bosta: Settings, API Integration, request the API key and paste it here.'],
 };
 import { SUPABASE_URL } from '../config.js';
 import { ordersFromCsv } from './order-file.js';
@@ -23,15 +42,23 @@ export default {
     const draw = async (note = '', tone = 'ok') => {
       const [ch, team] = await Promise.all([sb.from('brand_channels').select('kind,label,status'), sb.rpc('brand_team')]);
       if (ch.error || team.error) { el.innerHTML = C.errorBox('Cannot read the brand data', (ch.error || team.error).message); return; }
+      const metaId = isAdmin ? (await sb.rpc('brand_meta_app')).data : null; // saved once, used by all three Meta channels
+      const input = ([f, label, secret]) => `<input class="input" type="${secret ? 'password' : 'text'}" data-f="${f}" placeholder="${label}" autocomplete="off">`;
+      const help = (k) => (HELP[k] ? `<details class="how"><summary>How to get these</summary><ol>${HELP[k].map((t) => (t[0] === '=' ? `<code>${t.slice(1)}</code>` : `<li>${t}</li>`)).join('')}</ol></details>` : '');
       const conn = KINDS.map(([k, name]) => {
         const c = ch.data.find((x) => x.kind === k && x.status !== 'disconnected');
         const state = !c ? C.status('Not connected', 'info') : c.status === 'connected' ? C.status('Connected', 'ok') : k === 'shopify' ? C.status('Connect again', 'bad') : C.status('Saved, not checked', 'wait');
         let act = '<span class="sub">Not available yet</span>';
         if (isAdmin && c && !(k === 'shopify' && c.status === 'reconnect')) act = (k === 'shopify' && c.status === 'connected' ? `<input type="hidden" data-f="shop" value="${C.esc(c.label)}"><button class="btn" data-connect="shopify">Update permissions</button> ` : '')
           + `<button class="btn" data-off="${k}">Disconnect</button>`;
-        else if (isAdmin && FORMS[k]) act = FORMS[k].map(([f, label, secret]) => `<input class="input" type="${secret ? 'password' : 'text'}" data-f="${f}" placeholder="${label}" autocomplete="off">`).join(' ')
-          + ` <button class="btn primary" data-connect="${k}">Connect</button>`;
-        return `<div class="set-row"><div>${name}</div><div>${state}</div><div>${act}</div></div>`;
+        else if (isAdmin && FORMS[k]) {
+          const meta = ['whatsapp', 'messenger', 'instagram'], saved = metaId && meta.includes(k) && ch.data.some((x) => meta.includes(x.kind) && x.status === 'connected');
+          act = FORMS[k].filter(([f]) => !(saved && f.startsWith('app_'))).map(input).join(' ') + (saved ? `<div class="sub">Uses your saved Meta app: <span data-raw>${C.esc(metaId)}</span></div>` : '')
+            + ` <button class="btn primary" data-connect="${k}">Connect</button>${help(k)}`;
+          if (k === 'shopify') act += `<details class="how"><summary>Use my own Shopify app</summary><div class="own">${OWN_APP.map(input).join(' ')} <button class="btn primary" data-connect="own">Connect</button></div>${help('own')}</details>`;
+        }
+        const id = c && c.label && c.status === 'connected' ? `<div class="sub" data-raw>${C.esc(c.label)}</div>` : '';
+        return `<div class="set-row"><div>${name}${id}</div><div>${state}</div><div>${act}</div></div>`;
       }).join('');
       const opts = (r) => ROLES.map((x) => `<option ${x === r ? 'selected' : ''}>${x}</option>`).join('');
       const rows = team.data.map((m) => `<div class="set-row" data-email="${C.esc(m.email)}"><div>${C.esc(m.email)}</div>
@@ -47,9 +74,9 @@ export default {
           <p>URL<br><code style="word-break:break-all">${C.esc(SUPABASE_URL)}/functions/v1/bosta-brand?b=${C.esc(mine0.id)}</code></p>
           <p>Header name<br><code>x-opscomm-bosta</code></p><p>Header value<br><code style="word-break:break-all">${C.esc(hook.data)}</code></p>`));
       }
-      if (isAdmin && mine0 && ch.data.some((x) => x.kind === 'whatsapp' && x.status === 'connected')) {
+      if (isAdmin && mine0 && ch.data.some((x) => ['whatsapp', 'messenger', 'instagram'].includes(x.kind) && x.status === 'connected')) {
         const hook = await sb.rpc('brand_meta_hook');
-        if (hook.data) el.insertAdjacentHTML('beforeend', C.panel('WhatsApp webhook', `<p class="sub">Set automatically when you connect. If messages do not arrive, open your Meta app: WhatsApp, Configuration, Webhook. Paste these two values and subscribe to "messages". The app must be Live.</p>
+        if (hook.data) el.insertAdjacentHTML('beforeend', C.panel('Message webhook', `<p class="sub">Set automatically when you connect. If messages do not arrive, open your Meta app, Webhooks. Paste these two values and subscribe to "messages". The app must be Live.</p>
           <p>Callback URL<br><code style="word-break:break-all">${C.esc(SUPABASE_URL)}/functions/v1/meta-brand?b=${C.esc(mine0.id)}</code></p>
           <p>Verify token<br><code style="word-break:break-all">${C.esc(hook.data)}</code></p>`));
       }
@@ -85,11 +112,12 @@ export default {
         await draw('Not connected: ' + (why || 'try again'), 'bad');
       } else if (t.hasAttribute('data-connect')) {
         t.disabled = true;
-        const values = Object.fromEntries([...row.querySelectorAll('[data-f]')].map((i) => [i.dataset.f, i.value]));
-        const { data, error } = await sb.functions.invoke('brand-connect', { body: { kind: t.dataset.connect, values } });
+        const own = t.dataset.connect === 'own', from = own ? t.closest('.own') : row;
+        const values = Object.fromEntries([...from.querySelectorAll('[data-f]')].map((i) => [i.dataset.f, i.value]));
+        const { data, error } = await sb.functions.invoke('brand-connect', { body: { kind: own ? 'shopify' : t.dataset.connect, values } });
         let why = data?.error;
         if (error) why = (await error.context?.json?.().catch(() => null))?.error || error.message;
-        await draw(why ? 'Not connected: ' + why : data?.warning ? 'Connected, but Meta refused the automatic setup: ' + data.warning : 'Connected', why || data?.warning ? 'bad' : 'ok');
+        await draw(why ? 'Not connected: ' + why : data?.warning ? 'Connected, but the automatic setup was not complete: ' + data.warning : 'Connected', why || data?.warning ? 'bad' : 'ok');
       } else if (t.hasAttribute('data-aikey')) {
         const key = el.querySelector('#ak').value.trim(), out = el.querySelector('#ks');
         if (!key) { out.textContent = 'Paste the key first'; return; }
