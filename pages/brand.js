@@ -47,6 +47,9 @@ export default {
           <p>Header name<br><code>x-opscomm-bosta</code></p><p>Header value<br><code style="word-break:break-all">${C.esc(hook.data)}</code></p>`));
       }
       if (isAdmin && mine0) {
+        const has = (await sb.rpc('brand_has_ai_key')).data;
+        el.insertAdjacentHTML('beforeend', C.panel('AI key', `<p class="sub">Your own Google Gemini API key (from aistudio.google.com). The bot's replies to your customers are billed to it. ${has ? 'A key is saved.' : 'No key saved: the platform key is used.'}</p>
+          <div class="set-row"><div><input class="input" type="password" id="ak" placeholder="Gemini API key" autocomplete="off"></div><div class="sub" id="ks"></div><div><button class="btn primary" data-aikey>Save</button>${has ? ' <button class="btn" data-aikey-off>Remove</button>' : ''}</div></div>`));
         el.insertAdjacentHTML('beforeend', C.panel('Old orders', `<p class="sub">In Shopify: Orders, Export, All orders, Plain CSV file. Upload the file here so the bot knows orders from before you connected. Orders already here are not changed.</p>
           <div class="set-row"><div><input class="input" type="file" id="of" accept=".csv"></div><div class="sub" id="os"></div><div><button class="btn primary" data-import>Upload</button></div></div>`));
       }
@@ -80,7 +83,14 @@ export default {
         let why = data?.error;
         if (error) why = (await error.context?.json?.().catch(() => null))?.error || error.message;
         await draw(why ? 'Not connected: ' + why : 'Connected', why ? 'bad' : 'ok');
-      } else if (t.hasAttribute('data-import')) {
+      } else if (t.hasAttribute('data-aikey')) {
+        const key = el.querySelector('#ak').value.trim(), out = el.querySelector('#ks');
+        if (!key) { out.textContent = 'Paste the key first'; return; }
+        const test = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': key } }).catch(() => null);
+        if (!test?.ok) { out.textContent = 'Google did not accept this key'; return; }
+        await call('brand_set_ai_key', { p_key: key });
+      } else if (t.hasAttribute('data-aikey-off')) await call('brand_set_ai_key', { p_key: '' });
+      else if (t.hasAttribute('data-import')) {
         const file = el.querySelector('#of').files[0], out = el.querySelector('#os');
         if (!file) { out.textContent = 'Choose the CSV file first'; return; }
         t.disabled = true;
