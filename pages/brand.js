@@ -11,6 +11,7 @@ const FORMS = {
   bosta: [['api_key', 'Bosta API key', 1]],
 };
 import { SUPABASE_URL } from '../config.js';
+import { ordersFromCsv } from './order-file.js';
 const DEMO = '00000000-0000-4000-a000-000000000001';
 const ROLES = ['owner', 'admin', 'agent', 'viewer'];
 const ERR = { not_allowed: 'No permission', bad_role: 'Unknown role', no_such_user: 'This e-mail has no account yet',
@@ -45,6 +46,10 @@ export default {
           <p>URL<br><code style="word-break:break-all">${C.esc(SUPABASE_URL)}/functions/v1/bosta-brand?b=${C.esc(mine0.id)}</code></p>
           <p>Header name<br><code>x-opscomm-bosta</code></p><p>Header value<br><code style="word-break:break-all">${C.esc(hook.data)}</code></p>`));
       }
+      if (isAdmin && mine0) {
+        el.insertAdjacentHTML('beforeend', C.panel('Old orders', `<p class="sub">In Shopify: Orders, Export, All orders, Plain CSV file. Upload the file here so the bot knows orders from before you connected. Orders already here are not changed.</p>
+          <div class="set-row"><div><input class="input" type="file" id="of" accept=".csv"></div><div class="sub" id="os"></div><div><button class="btn primary" data-import>Upload</button></div></div>`));
+      }
       const mine = (await sb.from('brands').select('id,name')).data?.find((b) => b.id !== DEMO);
       if (mine && team.data.some((m) => m.email === ctx.user.email && m.role === 'owner')) {
         el.insertAdjacentHTML('beforeend', C.panel('Delete brand', `<p class="sub">Deletes "${C.esc(mine.name)}" and all its data. This cannot be undone.</p>
@@ -75,6 +80,24 @@ export default {
         let why = data?.error;
         if (error) why = (await error.context?.json?.().catch(() => null))?.error || error.message;
         await draw(why ? 'Not connected: ' + why : 'Connected', why ? 'bad' : 'ok');
+      } else if (t.hasAttribute('data-import')) {
+        const file = el.querySelector('#of').files[0], out = el.querySelector('#os');
+        if (!file) { out.textContent = 'Choose the CSV file first'; return; }
+        t.disabled = true;
+        const sum = { added: 0, skipped: 0, failed: 0 };
+        let why = '';
+        try {
+          const orders = ordersFromCsv(await file.text());
+          for (let i = 0; i < orders.length; i += 100) {
+            out.textContent = `Uploading ${i} of ${orders.length}...`;
+            const { data, error } = await sb.rpc('brand_import_orders', { p_orders: orders.slice(i, i + 100) });
+            if (error) throw error;
+            for (const k of Object.keys(sum)) sum[k] += data[k];
+            why ||= data.error || '';
+          }
+          out.textContent = `Added ${sum.added}, already here ${sum.skipped}, failed ${sum.failed}. ${why}`;
+        } catch (err) { out.textContent = `Stopped: ${err.message}. Added so far: ${sum.added}.`; }
+        t.disabled = false;
       } else if (t.hasAttribute('data-delete')) {
         const { error } = await sb.rpc('brand_delete', { p_confirm: el.querySelector('#dn').value });
         if (error) await draw('Not deleted: ' + error.message, 'bad');
