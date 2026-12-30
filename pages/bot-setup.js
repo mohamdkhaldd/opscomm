@@ -67,7 +67,8 @@ export async function setup(el, ctx) {
         <div style="display:flex;gap:8px 16px;flex-wrap:wrap">${opts.map(([t, v]) => `<label><input type="${many ? 'checkbox' : 'radio'}" name="${k}" value="${C.esc(v)}"> ${t}</label>`).join('')}
         ${FIXED.has(k) ? '' : `<label><input type="${many ? 'checkbox' : 'radio'}" name="${k}" value="*"> I will write it</label>`}</div>
         ${FIXED.has(k) ? '' : `<textarea class="input" name="${k}_own" rows="2" dir="auto" maxlength="500" placeholder="Your answer" hidden style="margin-top:6px"></textarea>`}</fieldset>`).join('')}
-      <div>${`<button class="btn primary" ${isAdmin ? '' : 'disabled'}>Show me the answers</button>`} <span class="msg" id="sm"></span></div></form>`);
+      <div>${`<button class="btn primary" ${isAdmin ? '' : 'disabled'}>Show me the answers</button>`} ${btn('again', 'Read the store again', false)} <span class="msg" id="sm"></span></div></form>`);
+    el.querySelector('#again').onclick = (e) => begin(e.target);
     const form = el.querySelector('form'), own = (k) => form.elements.namedItem(k + '_own');
     form.onchange = (e) => { const o = own(e.target.name); if (o) o.hidden = !form.querySelector(`[name="${e.target.name}"][value="*"]`).checked; };
     form.onsubmit = async (e) => {
@@ -78,7 +79,7 @@ export async function setup(el, ctx) {
         if (!v.length) { m.className = 'msg tone-bad'; m.textContent = 'Answer every question first'; form.querySelector(`[data-k="${k}"]`).scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
         out[k] = v.join(' أو ');
       }
-      const b = form.querySelector('.btn'); b.disabled = true;
+      const b = form.querySelector('.btn.primary'); b.disabled = true;
       try { await rpc('bot_setup_apply', { p: out }); ui.cards = null; setup(el, ctx); } catch (er) { b.disabled = false; fail(er); }
     };
     return;
