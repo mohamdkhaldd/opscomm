@@ -52,13 +52,13 @@ export async function testRun(el, ctx) {
     const stat = (t, v) => `<div style="min-width:110px"><div class="sub">${t}</div><b style="font-size:1.4em">${v}</b></div>`;
     q('report').innerHTML = C.panel(run.busy ? 'Running…' : 'Report', `
       <div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:12px">
-        ${stat('Answered', `${ok.length} / ${run.total}`)}${stat('Handed to team', ok.filter((r) => r.handoff).length)}${stat('Failed or no reply', bad.length)}${stat('AI could not answer', ok.filter((r) => r.noAi).length)}
+        ${stat('Answered', `${ok.length} / ${run.total}`)}${stat('Handed to team', ok.filter((r) => r.handoff).length)}${stat('Failed or no reply', bad.length)}${stat('Bot had no answer', ok.filter((r) => r.noAi).length)}
         ${stat(`Customer #${run.total} waited`, run.rows[run.total - 1]?.secs != null ? Math.round(run.rows[run.total - 1].secs) + 's' : '-')}${stat('Average time', times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) + 's' : '-')}${stat('Slowest', times.length ? Math.round(Math.max(...times)) + 's' : '-')}</div>
       ${run.note ? `<p class="tone-bad">${C.esc(run.note)}</p>` : ''}
       <button type="button" class="btn" id="csv">Download CSV</button>
       <div style="max-height:50vh;overflow:auto;margin-top:8px">${run.rows.map((r) => `<div style="border-bottom:1px solid rgba(128,128,128,.25);padding:8px 0">
         <div dir="auto"><b>${C.esc(r.q)}</b></div><div dir="auto" style="white-space:pre-wrap">${C.esc(r.reply || '')}</div>
-        <div class="sub ${r.status === 'error' || r.status === 'lost' ? 'tone-bad' : ''}">${C.esc(r.status === 'waiting' ? 'Waiting…' : [r.secs != null && Math.round(r.secs) + 's', r.handoff && 'Handed off', r.noAi && 'AI could not answer', r.error, !r.reply && !r.handoff && !r.error && 'No reply'].filter(Boolean).join(' · '))}</div></div>`).join('')}</div>`);
+        <div class="sub ${r.status === 'error' || r.status === 'lost' ? 'tone-bad' : ''}">${C.esc(r.status === 'waiting' ? 'Waiting…' : [r.secs != null && Math.round(r.secs) + 's', r.handoff && 'Handed off', r.noAi && 'Bot had no answer', r.error, !r.reply && !r.handoff && !r.error && 'No reply'].filter(Boolean).join(' · '))}</div></div>`).join('')}</div>`);
     q('csv').onclick = () => {
       const cell = (v) => `"${String(v ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
       const lines = [['question', 'reply', 'seconds', 'handoff', 'error'], ...run.rows.map((r) => [r.q, r.reply, r.secs, r.handoff ? 'yes' : '', r.error])];
