@@ -1,5 +1,6 @@
 import { waCampaigns } from './wa-campaigns.js';
 import email from './email.js';
+import { shopifyCampaigns } from './shopify-campaigns.js';
 // Page "retention" (S12, S09 later): repurchase reminders, winback codes, broadcasts, referral codes.
 // Rules (n8n + Supabase): max 1 marketing message a week (outreach_allowed) and 1 per customer every 30 days (S12 setting),
 // 12:00-21:00 only, never to opted-out / refusers / open order or complaint, monthly budget, «وقف العروض» in every message.
@@ -217,7 +218,7 @@ export default {
       );
       wire();
       el.querySelectorAll('[data-seg]').forEach((b) => { b.onclick = () => { st.tab = tabs[Number(b.dataset.seg)][1]; draw(); }; });
-      if (own) { const box = el.querySelector('[data-own]'); if (st.tab === 'wa') waCampaigns(box, ctx); else email.render(box, ctx); }
+      if (own) { const box = el.querySelector('[data-own]'); if (st.tab === 'wa') waCampaigns(box, ctx); else { box.innerHTML = '<div data-shopify></div><div data-mail></div>'; shopifyCampaigns(box.firstChild, ctx); email.render(box.lastChild, ctx); } }
       const est = () => { const n = Number(el.querySelector('#bx')?.value || 0); const c = el.querySelector('#bc'); if (c) c.textContent = `At most ${n} messages ≈ ${C.money(n * cost)}`; };
       const bx = el.querySelector('#bx'); if (bx) { bx.oninput = est; est(); }
       const go = el.querySelector('#bgo');
