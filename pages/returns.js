@@ -18,9 +18,31 @@ async function all(q) {
 }
 const one = async (q) => { const { data, error } = await q; if (error) throw error; return data; };
 
+// brands: Bosta tells the system what came back (workflow "MB - Returns"). The warehouse opens one link and marks every piece.
+async function setup(box, { sb, C, isAdmin }) {
+  const { data: s, error } = await sb.rpc('returns_state');
+  if (error || !s || !('phone' in s)) { box.innerHTML = C.panel('Warehouse check', C.errorBox('Cannot read the settings', error?.message)); return; }
+  const dis = isAdmin ? '' : 'disabled';
+  const auto = !s.phone ? 'Write the warehouse number to send the link by itself.' : s.template ? 'The link is sent to this number on WhatsApp when returns come back.' : 'The link is sent by itself after Meta approves the message "Returns to check" in Settings, WhatsApp messages. Until then, open or send the link from here.';
+  box.innerHTML = C.panel('Warehouse check', `<p class="sub">When Bosta brings orders back, they appear on the check page by themselves. The warehouse opens the link and marks every piece: fine, damaged or missing. No login is needed.</p>
+    ${s.bosta ? '' : '<p class="tone-wait">Connect Bosta in Brand & team first.</p>'}
+    <div class="set-row"><div>Warehouse WhatsApp number<div class="sub">${auto}</div></div><div><input class="input" id="r-ph" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx" value="${C.esc(s.phone)}" ${dis}></div><div></div></div>
+    <div class="set-row"><label for="r-sh">Close the return in Shopify<div class="sub">Good pieces go back to the stock. No money is refunded.</div></label><div><input type="checkbox" id="r-sh" ${s.shopify ? 'checked' : ''} ${dis}></div><div></div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">${isAdmin ? '<button class="btn primary" id="r-save">Save</button>' : ''}
+    ${s.url ? `<a class="btn" target="_blank" rel="noopener" href="${C.esc(s.url)}">Open the check page</a><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('صفحة مراجعة المرتجعات:\n' + s.url)}">Send the link on WhatsApp</a>` : ''}
+    <span class="sub">${s.waiting} waiting for the warehouse</span><span class="msg" id="r-msg" role="status"></span></div>`);
+  const b = box.querySelector('#r-save'); if (!b) return;
+  b.onclick = async () => {
+    b.disabled = true;
+    const r = await sb.rpc('returns_save', { p_phone: box.querySelector('#r-ph').value, p_shopify: box.querySelector('#r-sh').checked }), bad = r.error || r.data !== 'ok';
+    if (!bad) await setup(box, { sb, C, isAdmin });
+    const m = box.querySelector('#r-msg'); b.disabled = false; m.className = 'msg tone-' + (bad ? 'bad' : 'ok'); m.textContent = r.error ? 'Not saved: ' + r.error.message : bad ? 'Not saved: Write a correct Egyptian mobile number' : 'Saved';
+  };
+}
+
 export default {
   async render(el, ctx) {
-    const { sb, C, page } = ctx;
+    const { sb, C, page, isDemo } = ctx;
     const st = (ctx.state.returns ||= { from: ym(new Date()), to: ym(new Date()), status: '', gov: '', q: '', shown: PAGE });
     const head = (x = '') => C.pageHead(page.title, 'What every returned order cost, with and without ads, and the warehouse check.', '<button class="btn" id="rf">Refresh</button>', page.group) + x;
     const again = () => this.render(el, ctx);
@@ -62,9 +84,9 @@ export default {
     const step = (r) => (r.shopify_error ? 'Shopify error' : !r.confirmed_at ? 'Waiting for the warehouse' : 'Closing');
     const openTbl = late.length || unknown.length ? C.panel('Needs attention', C.table({
       rows: [...late.map((r) => ({ ...r, what: step(r) })), ...unknown.map((r) => ({ order_name: '—', tracking: r.tracking, email_received_at: r.email_received_at, what: 'No order found', overdue_at: 1 }))],
-      columns: [{ label: 'Order', html: (r) => `<b>${C.esc(r.order_name)}</b>` }, { label: 'Tracking', key: 'tracking', hideMobile: true }, { label: 'Bosta e-mail', html: (r) => C.esc(C.date(r.email_received_at, false)) },
+      columns: [{ label: 'Order', html: (r) => `<b>${C.esc(r.order_name)}</b>` }, { label: 'Tracking', key: 'tracking', hideMobile: true }, { label: isDemo ? 'Bosta e-mail' : 'Came back', html: (r) => C.esc(C.date(r.email_received_at, false)) },
         { label: 'Step', html: (r) => C.status(r.what, r.overdue_at || r.shopify_error ? 'bad' : 'wait') }],
-    }), 'Returns from Bosta e-mails that are not closed yet.') : '';
+    }), isDemo ? 'Returns from Bosta e-mails that are not closed yet.' : 'Returns that are not closed yet.') : '';
 
     const govs = [...new Set(rows.map((r) => r.governorate))].sort();
     const view = rows.filter((r) => (!st.status || r.status === st.status) && (!st.gov || r.governorate === st.gov) && (!st.q || `${r.order_name} ${r.tracking}`.toLowerCase().includes(st.q.toLowerCase())));
@@ -94,6 +116,7 @@ export default {
     const more = view.length > st.shown ? `<div style="text-align:center;margin-top:12px"><button class="btn" id="more">Show more (${C.num(view.length - st.shown)} left)</button></div>` : '';
     el.innerHTML = head(kpi + openTbl + two + C.panel('Returned orders', filters + tbl + more, `${C.num(view.length)} orders. Shipping is both ways. "Not checked" returns came before the warehouse sheet, so their goods count as fine. The Profit page puts no ad share on returns.`));
     refresh();
+    if (!isDemo) { const box = document.createElement('div'); box.style.marginBottom = '16px'; el.querySelector('.page-head').after(box); setup(box, ctx); }
     const on = (id, k, ev = 'onchange') => { const x = el.querySelector(id); if (x) x[ev] = () => { if (!x.value && (k === 'from' || k === 'to')) return; st[k] = x.value; st.shown = PAGE; again(); }; };
     on('#f-from', 'from'); on('#f-to', 'to'); on('#f-s', 'status'); on('#f-g', 'gov'); on('#f-q', 'q');
     const m = el.querySelector('#more'); if (m) m.onclick = () => { st.shown += 200; again(); };

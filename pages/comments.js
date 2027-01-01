@@ -13,7 +13,7 @@ async function setup(box, { sb, C, isAdmin }) {
   if (error || !s?.texts) { box.innerHTML = C.panel('Automatic replies', C.errorBox('Cannot read the settings', error?.message)); return; }
   const dis = isAdmin ? '' : 'disabled', any = s.facebook === 'ready' || s.instagram === 'ready', d = DEF[s.lang] || DEF.ar;
   const tick = (id, on, text) => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="${id}" ${on ? 'checked' : ''} ${dis}>${text}</label>`;
-  box.innerHTML = C.panel('Automatic replies', `<p class="sub">When someone comments on your posts, the system answers on the post and sends the price or the details in a private message.</p>
+  box.innerHTML = C.panel('Automatic replies', `<p class="sub">When someone comments on your posts, your text below is written under the comment, and the bot sends the customer a private message right away with the price or the details, then continues the sale there like any chat. Turn on the bot in Bot settings.</p>
     <p>Facebook: ${C.status(...CON[s.facebook])} &nbsp; Instagram: ${C.status(...CON[s.instagram])}</p>
     ${any ? '' : '<p class="tone-wait">Connect Messenger or Instagram in Brand & team first. The access token needs the comments permissions written there.</p>'}
     <div style="display:grid;gap:8px;margin:10px 0">${tick('c-on', s.on, 'Answer comments automatically')}${tick('c-spam', s.hide_spam, 'Hide spam comments')}${tick('c-like', s.like_praise, 'Like nice comments (Facebook)')}</div>
@@ -80,7 +80,7 @@ export default {
           ],
         }));
       el.querySelector('#rf').onclick = draw;
-      if (!isDemo) { const box = document.createElement('div'); el.querySelector('.page-head').after(box); await setup(box, ctx); }
+      if (!isDemo) { const box = document.createElement('div'); box.style.marginBottom = '16px'; el.querySelector('.page-head').after(box); await setup(box, ctx); }
     };
     await draw();
   },

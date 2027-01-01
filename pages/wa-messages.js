@@ -9,7 +9,7 @@ export async function waMessages(el, { sb, C, isAdmin, isDemo }) {
   if (isDemo) { el.innerHTML = C.panel('WhatsApp messages', '<p>The demo brand has its own fixed messages. Sign in with your own brand to write yours.</p>'); return; }
   let d, open = null, note = '', tone = 'ok', busy = false;
   const name = (x) => (isAr ? x.title_ar : x.title_en), fld = (v, l) => `{${l === 'en' ? v.en : v.ar}}`;
-  const load = async () => { const r = await sb.rpc('wa_templates_page'); if (r.error) throw new Error(r.error.message); d = r.data; d.flows = d.flows.filter((f) => f.can_stop); };
+  const load = async () => { const r = await sb.rpc('wa_templates_page'); if (r.error) throw new Error(r.error.message); d = r.data; };
   const all = () => d.flows.flatMap((f) => f.messages.map((m) => ({ ...m, flow: f })));
   const fails = async (r) => { if (!r.error) return r.data; const j = await r.error.context?.json?.().catch(() => null); return { error: j?.error || r.error.message }; };
   const preview = (v, m) => {
@@ -49,8 +49,8 @@ export async function waMessages(el, { sb, C, isAdmin, isDemo }) {
       <div class="wa-act">${isAdmin && d.whatsapp && todo.length ? '<button class="btn primary" data-all>Send all to Meta</button>' : ''} ${wait ? '<button class="btn" data-check>Check Meta now</button>' : ''}
       <span class="sub">Approved by Meta: ${ok} of ${list.length}${wait ? ` · ${wait} waiting for Meta` : ''}</span></div><div class="msg tone-${tone}" data-note role="status">${C.esc(note)}</div>`)
       + d.flows.map((f) => C.panel('', `<div class="wa-line"><div><h2 style="font-size:15px;margin:0">${C.esc(name(f))}</h2><div class="sub">${C.esc(isAr ? f.when_ar : f.when_en)}</div></div>
-        <div>${f.on ? (f.ready && d.whatsapp ? C.status('Working', 'ok') : C.status('Starts after Meta approves', 'wait')) : C.status('Off', 'info')}</div>
-        ${isAdmin ? `<button class="btn" data-flow="${f.flow}" data-on="${f.on ? '' : 1}">${f.on ? 'Turn off' : 'Turn on'}</button>` : '<span></span>'}</div>${f.messages.map(row).join('')}`)).join('');
+        <div>${!f.can_stop ? (f.ready ? C.status('Working', 'ok') : C.status('Starts after Meta approves', 'wait')) : f.on ? (f.ready && d.whatsapp ? C.status('Working', 'ok') : C.status('Starts after Meta approves', 'wait')) : C.status('Off', 'info')}</div>
+        ${f.can_stop && isAdmin ? `<button class="btn" data-flow="${f.flow}" data-on="${f.on ? '' : 1}">${f.on ? 'Turn off' : 'Turn on'}</button>` : '<span></span>'}</div>${f.messages.map(row).join('')}`)).join('');
     const form = el.querySelector('.wa-ed'); if (form) bind(form, all().find((m) => m.kind === open));
   };
   const read = (form) => ({ lang: form.querySelector('[data-f=lang]').value, body: form.querySelector('[data-f=body]').value, footer: form.querySelector('[data-f=footer]').value, buttons: [...form.querySelectorAll('[data-b]')].map((i) => i.value) });

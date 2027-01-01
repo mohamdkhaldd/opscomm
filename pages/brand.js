@@ -18,7 +18,7 @@ const APP_STEPS = ['Open developers.facebook.com, My Apps, Create app, and choos
 const TOKEN = 'Open business.facebook.com, Settings, System users: add an admin system user and press Generate token. Choose your app, expiry Never, and these permissions:';
 const HELP = {
   shopify: ['Press Connect, sign in to your store and accept. If Shopify does not allow the app on your store, use your own Shopify app below.'],
-  own: ['Open dev.shopify.com with the account that owns the store, and create an app.', 'In the app version, add these access scopes, then release it:', '=read_products, read_inventory, read_orders, write_orders, write_draft_orders, read_customers, read_legal_policies, write_discounts',
+  own: ['Open dev.shopify.com with the account that owns the store, and create an app.', 'In the app version, add these access scopes, then release it:', '=read_products, read_inventory, read_orders, write_orders, write_draft_orders, read_customers, read_legal_policies, write_discounts, write_returns, write_inventory, read_locations',
     'Install the app on your store.', 'App settings: copy the Client ID and the Client secret here.'],
   whatsapp: [...APP_STEPS, 'Add WhatsApp to the app. In WhatsApp, API Setup: add your number, then copy the Phone number ID and the WhatsApp Business Account ID.',
     TOKEN, '=whatsapp_business_messaging, whatsapp_business_management', 'Give the system user full access to the app and to the WhatsApp account, then paste the token here. The rest is set automatically.',
