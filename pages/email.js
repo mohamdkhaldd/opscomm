@@ -77,9 +77,9 @@ export default {
         ${c.started_at ? `<div class="em-num">${[['Sent', C.num(c.sent) + (c.status === 'sending' ? ' / ' + C.num(c.total) : '')], ['Delivered', pct(c.delivered, c.sent)], ['Opened', pct(c.opened, c.delivered)], ['Clicked', pct(c.clicked, c.delivered)], ['Orders', C.num(c.orders)], ['Sales', C.money(c.sales)]].map(([k, v]) => `<div><div class="sub">${k}</div><b data-raw>${v}</b></div>`).join('')}</div>` : ''}</div>`;
     };
     const draw = () => {
-      const limit = d.domain?.monthly_limit || 200000;
+      const limit = d.domain?.monthly_limit;
       el.innerHTML = head(isAdmin && !edit ? '<button class="btn primary" data-new>New campaign</button>' : '') + `<div class="msg tone-${tone}" data-note role="status" style="margin-bottom:8px">${C.esc(note)}</div>`
-        + (edit ? editor() : '') + C.kpis([{ label: 'People who agreed', value: C.num(d.contacts.subscribed) }, { label: 'Sent this month', value: `${C.num(d.month)} / ${C.num(limit)}` }, { label: 'Unsubscribed', value: C.num(d.contacts.unsubscribed) }])
+        + (edit ? editor() : '') + C.kpis([{ label: 'People who agreed', value: C.num(d.contacts.subscribed) }, { label: 'Sent this month', value: C.num(d.month) + (limit ? ' / ' + C.num(limit) : '') }, { label: 'Unsubscribed', value: C.num(d.contacts.unsubscribed) }])
         + (ready() && !dns ? '' : domain()) + C.panel('Campaigns', d.campaigns.length ? d.campaigns.map(camp).join('') : '<p class="sub">No campaigns yet</p>') + people() + (ready() && !dns ? domain() : '');
       if (edit) bind();
     };
