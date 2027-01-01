@@ -1,7 +1,7 @@
 // MULTI-BRAND: brand team and connections. Reads are limited to the signed-in user's brand by RLS.
 const KINDS = [
   ['shopify', 'Shopify'], ['bosta', 'Bosta'], ['whatsapp', 'WhatsApp'], ['messenger', 'Messenger'],
-  ['instagram', 'Instagram'], ['email', 'E-mail'],
+  ['instagram', 'Instagram'],
 ];
 // fields each service asks for; the keys are checked by the brand-connect function and stored encrypted
 const FORMS = {
@@ -18,15 +18,15 @@ const APP_STEPS = ['Open developers.facebook.com, My Apps, Create app, and choos
 const TOKEN = 'Open business.facebook.com, Settings, System users: add an admin system user and press Generate token. Choose your app, expiry Never, and these permissions:';
 const HELP = {
   shopify: ['Press Connect, sign in to your store and accept. If Shopify does not allow the app on your store, use your own Shopify app below.'],
-  own: ['Open dev.shopify.com with the account that owns the store, and create an app.', 'In the app version, add these access scopes, then release it:', '=read_products, read_inventory, read_orders, write_orders, write_draft_orders, read_customers, read_legal_policies',
+  own: ['Open dev.shopify.com with the account that owns the store, and create an app.', 'In the app version, add these access scopes, then release it:', '=read_products, read_inventory, read_orders, write_orders, write_draft_orders, read_customers, read_legal_policies, write_discounts',
     'Install the app on your store.', 'App settings: copy the Client ID and the Client secret here.'],
   whatsapp: [...APP_STEPS, 'Add WhatsApp to the app. In WhatsApp, API Setup: add your number, then copy the Phone number ID and the WhatsApp Business Account ID.',
     TOKEN, '=whatsapp_business_messaging, whatsapp_business_management', 'Give the system user full access to the app and to the WhatsApp account, then paste the token here. The rest is set automatically.',
     'Add a payment method in WhatsApp Manager. Without it, order confirmations and reminders are not sent.'],
-  messenger: [...APP_STEPS, 'Add Messenger to the app. Give the system user full access to your page and to the app.', TOKEN, '=pages_messaging, pages_manage_metadata, pages_show_list, business_management',
+  messenger: [...APP_STEPS, 'Add Messenger to the app. Give the system user full access to your page and to the app.', TOKEN, '=pages_messaging, pages_manage_metadata, pages_show_list, business_management', 'To answer comments too, add:', '=pages_manage_engagement, pages_read_engagement, pages_read_user_content',
     'Page ID: open your page, About, Page transparency.'],
   instagram: ['The Instagram account must be a professional account, linked to your Facebook page.', 'In the Instagram app: Settings, Messages, Connected tools: allow access to messages.', ...APP_STEPS,
-    'Add Messenger to the app. Give the system user full access to your page and to the app.', TOKEN, '=instagram_basic, instagram_manage_messages, pages_messaging, pages_manage_metadata, pages_show_list, business_management'],
+    'Add Messenger to the app. Give the system user full access to your page and to the app.', TOKEN, '=instagram_basic, instagram_manage_messages, pages_messaging, pages_manage_metadata, pages_show_list, business_management', 'To answer comments too, add:', '=instagram_manage_comments, pages_read_engagement'],
   bosta: ['In Bosta: Settings, API Integration, request the API key and paste it here.'],
 };
 import { SUPABASE_URL } from '../config.js';

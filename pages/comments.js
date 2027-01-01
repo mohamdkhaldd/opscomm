@@ -3,8 +3,33 @@ const CLS = { price_question: 'Price question', product_question: 'Product quest
 const ACT = { replied: ['Replied', 'ok'], spam_hidden: ['Hidden', 'info'], rate_limited: ['Rate limited', 'wait'], ignored_self: ['Own page', 'info'], ignored_reply: ['Reply to us', 'info'], claimed: ['In progress', 'wait'], pending: ['Pending', 'wait'], failed: ['Failed', 'bad'] };
 const PLAT = { facebook: 'Facebook', instagram: 'Instagram' };
 
+// what the brand decides: on or off, hide spam, and its own public replies. The private reply (price, details) is written by the system.
+const TXT = [['question', 'Question or order (the details go in a private message)'], ['complaint', 'Complaint (the team gets it too)'], ['praise', 'Praise'], ['other', 'Anything else. Empty = no reply']];
+const DEF = { ar: { question: 'بعتنالك التفاصيل على الخاص.', complaint: 'نعتذر لحضرتك جدًا. بعتنالك رسالة على الخاص عشان نساعدك فورًا.', praise: 'شكرًا لحضرتك، نورتنا!', other: '' },
+  en: { question: 'We sent you the details in a private message.', complaint: 'We are very sorry. We sent you a private message so we can help right away.', praise: 'Thank you, we are happy you liked it!', other: '' } };
+const CON = { ready: ['Connected', 'ok'], permission: ['Needs the comments permission', 'wait'], off: ['Not connected', 'info'] };
+async function setup(box, { sb, C, isAdmin }) {
+  const { data: s, error } = await sb.rpc('comments_state');
+  if (error || !s?.texts) { box.innerHTML = C.panel('Automatic replies', C.errorBox('Cannot read the settings', error?.message)); return; }
+  const dis = isAdmin ? '' : 'disabled', any = s.facebook === 'ready' || s.instagram === 'ready', d = DEF[s.lang] || DEF.ar;
+  const tick = (id, on, text) => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="${id}" ${on ? 'checked' : ''} ${dis}>${text}</label>`;
+  box.innerHTML = C.panel('Automatic replies', `<p class="sub">When someone comments on your posts, the system answers on the post and sends the price or the details in a private message.</p>
+    <p>Facebook: ${C.status(...CON[s.facebook])} &nbsp; Instagram: ${C.status(...CON[s.instagram])}</p>
+    ${any ? '' : '<p class="tone-wait">Connect Messenger or Instagram in Brand & team first. The access token needs the comments permissions written there.</p>'}
+    <div style="display:grid;gap:8px;margin:10px 0">${tick('c-on', s.on, 'Answer comments automatically')}${tick('c-spam', s.hide_spam, 'Hide spam comments')}${tick('c-like', s.like_praise, 'Like nice comments (Facebook)')}</div>
+    ${TXT.map(([k, label]) => `<div class="set-row"><div>${label}</div><div><input class="input" data-t="${k}" maxlength="300" dir="auto" value="${C.esc(s.texts[k] || '')}" ${dis}>${d[k] ? `<div class="sub">Ready text: <span data-raw dir="auto">${C.esc(d[k])}</span></div>` : ''}</div><div></div></div>`).join('')}
+    <div style="margin-top:12px">${isAdmin ? '<button class="btn primary" id="c-save">Save</button>' : '<span class="sub">Admins only</span>'} <span class="msg" id="c-msg" role="status"></span></div>`);
+  const b = box.querySelector('#c-save'); if (!b) return;
+  b.onclick = async () => {
+    b.disabled = true; const v = (i) => box.querySelector(i).checked, msg = box.querySelector('#c-msg');
+    const r = await sb.rpc('comments_save', { p_on: v('#c-on'), p_hide_spam: v('#c-spam'), p_like: v('#c-like'), p_texts: Object.fromEntries([...box.querySelectorAll('[data-t]')].map((i) => [i.dataset.t, i.value])) });
+    b.disabled = false; msg.className = 'msg tone-' + (r.error ? 'bad' : 'ok'); msg.textContent = r.error ? 'Not saved: ' + r.error.message : 'Saved';
+  };
+}
+
 export default {
-  async render(el, { sb, C, page }) {
+  async render(el, ctx) {
+    const { sb, C, page, isDemo } = ctx;
     const draw = async () => {
       el.innerHTML = C.pageHead(page.title, 'Comments on posts: what was asked, what we answered, and how many moved to DM.', '<button class="btn" id="rf">Refresh</button>', page.group) + C.loading();
       const [d, c] = await Promise.all([
@@ -55,6 +80,7 @@ export default {
           ],
         }));
       el.querySelector('#rf').onclick = draw;
+      if (!isDemo) { const box = document.createElement('div'); el.querySelector('.page-head').after(box); await setup(box, ctx); }
     };
     await draw();
   },
