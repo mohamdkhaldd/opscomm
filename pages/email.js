@@ -33,6 +33,8 @@ export default {
     const call = async (body) => { const r = await sb.functions.invoke('mail', { body }); if (!r.error) return r.data; const j = await r.error.context?.json?.().catch(() => null); return { error: j?.error || r.error.message }; };
     const rpc = async (n, a) => { const r = await sb.rpc(n, a); return r.error ? { error: r.error.message } : r.data ?? {}; };
     const pct = (a, b) => (b ? Math.round((a / b) * 100) + '%' : '-');
+    const daily = () => d.domain?.daily_limit || 2000;
+    const days = (n) => { const left = Math.max(0, daily() - d.today); return (left ? 1 : 0) + Math.ceil(Math.max(0, n - left) / daily()); }; // today, then one day for each full limit
     const ready = () => d.domain?.status === 'ready';
 
     const domain = () => {
@@ -74,17 +76,17 @@ export default {
         <div class="wa-act" style="margin:0">${isAdmin ? (['draft', 'scheduled'].includes(c.status) ? `<button class="btn" data-edit="${c.id}">Edit</button>` : '') + (c.status === 'scheduled' ? b('pause', 'Cancel sending') : c.status === 'sending' ? b('pause', 'Pause') : c.status === 'paused' ? b('resume', 'Continue') : '') + b('copy', 'Copy') : ''}</div></div>
         ${c.stop_reason ? `<div class="tone-bad" style="font-size:13px">${C.esc(c.stop_reason)}</div>` : ''}
         ${c.status === 'scheduled' ? `<div class="sub">Sends at ${C.esc(C.date(c.scheduled_at))}</div>` : ''}
+        ${c.status === 'sending' && d.today >= daily() ? '<div class="sub">Today\'s e-mails are finished. It continues by itself tomorrow.</div>' : ''}
         ${c.started_at ? `<div class="em-num">${[['Sent', C.num(c.sent) + (c.status === 'sending' ? ' / ' + C.num(c.total) : '')], ['Delivered', pct(c.delivered, c.sent)], ['Opened', pct(c.opened, c.delivered)], ['Clicked', pct(c.clicked, c.delivered)], ['Orders', C.num(c.orders)], ['Sales', C.money(c.sales)]].map(([k, v]) => `<div><div class="sub">${k}</div><b data-raw>${v}</b></div>`).join('')}</div>` : ''}</div>`;
     };
     const draw = () => {
-      const limit = d.domain?.monthly_limit;
       el.innerHTML = head(isAdmin && !edit ? '<button class="btn primary" data-new>New campaign</button>' : '') + `<div class="msg tone-${tone}" data-note role="status" style="margin-bottom:8px">${C.esc(note)}</div>`
-        + (edit ? editor() : '') + C.kpis([{ label: 'People who agreed', value: C.num(d.contacts.subscribed) }, { label: 'Sent this month', value: C.num(d.month) + (limit ? ' / ' + C.num(limit) : '') }, { label: 'Unsubscribed', value: C.num(d.contacts.unsubscribed) }])
+        + (edit ? editor() : '') + C.kpis([{ label: 'People who agreed', value: C.num(d.contacts.subscribed) }, { label: 'Sent today', value: `${C.num(d.today)} / ${C.num(daily())}` }, { label: 'Sent this month', value: C.num(d.month) }, { label: 'Unsubscribed', value: C.num(d.contacts.unsubscribed) }])
         + (ready() && !dns ? '' : domain()) + C.panel('Campaigns', d.campaigns.length ? d.campaigns.map(camp).join('') : '<p class="sub">No campaigns yet</p>') + people() + (ready() && !dns ? domain() : '');
       if (edit) bind();
     };
     const read = () => Object.fromEntries([...el.querySelectorAll('[data-camp] [data-f]')].map((i) => [i.dataset.f, i.value]));
-    const count = async () => { const s = el.querySelector('[data-count]'), a = read().audience; s.textContent = ''; const r = await sb.rpc('email_audience_count', { p_audience: a }); if (s.isConnected && !r.error && read().audience === a) s.textContent = `People who will get it: ${C.num(r.data)}`; };
+    const count = async () => { const s = el.querySelector('[data-count]'), a = read().audience; s.textContent = ''; const r = await sb.rpc('email_audience_count', { p_audience: a }); if (s.isConnected && !r.error && read().audience === a) s.textContent = `People who will get it: ${C.num(r.data)}`, r.data > daily() - d.today && s.insertAdjacentHTML('beforeend', `<div>Up to ${C.num(daily())} go out each day, so this campaign takes ${days(r.data)} days and continues by itself.</div>`); };
     const view = () => { const c = read(); el.querySelector('[data-view]').srcdoc = mailHtml(c, { name: c.lang === 'en' ? 'Mona' : 'منى', brand: d.brand, address: d.domain?.address || '', unsub: '#' }); };
     let wait;
     const bind = () => { view(); count(); el.querySelector('[data-camp]').oninput = (e) => { edit = { ...edit, ...read() }; clearTimeout(wait); wait = setTimeout(() => el.querySelector('[data-view]') && view(), 250); if (e.target.dataset.f === 'audience') count(); }; };

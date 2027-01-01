@@ -1853,4 +1853,7 @@ export default {
   "Amazon refused the e-mail: {}": "أمازون رفضت الإيميل: {}",
   "Amazon refused the setup: {}": "أمازون رفضت التجهيز: {}",
   "Add these records where you bought your domain, in the DNS page. They prove that the domain is yours, so your e-mails do not go to spam. We check by ourselves every 10 minutes. If you already have a _dmarc record, keep it and skip the last one.": "ضيف السجلات دي في المكان اللي اشتريت منه الدومين، في صفحة الدي إن إس. دي بتثبت إن الدومين بتاعك عشان إيميلاتك ماتروحش السبام. إحنا بنراجع لوحدنا كل 10 دقايق. ولو عندك سجل _dmarc من قبل كده سيبه وماتضيفش الأخير.",
+  "Sent today": "اتبعت النهارده",
+  "Up to {} go out each day, so this campaign takes {} days and continues by itself.": "بيتبعت لحد {} في اليوم، فالحملة دي هتاخد {} يوم وهتكمل لوحدها.",
+  "Today's e-mails are finished. It continues by itself tomorrow.": "إيميلات النهارده خلصت. هتكمل لوحدها بكرة.",
 };
