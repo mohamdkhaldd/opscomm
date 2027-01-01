@@ -1,3 +1,5 @@
+import { waCampaigns } from './wa-campaigns.js';
+import email from './email.js';
 // Page "retention" (S12, S09 later): repurchase reminders, winback codes, broadcasts, referral codes.
 // Rules (n8n + Supabase): max 1 marketing message a week (outreach_allowed) and 1 per customer every 30 days (S12 setting),
 // 12:00-21:00 only, never to opted-out / refusers / open order or complaint, monthly budget, «وقف العروض» in every message.
@@ -12,6 +14,8 @@ const SKIP = { opted_out: 'said stop', opted_out_s11: 'said stop (S11)', refuser
   no_available_favorite: 'favourite product not available', step_off: 'this step is off' };
 const CAMP = { scheduled: ['Scheduled', 'wait'], running: ['Sending', 'wait'], done: ['Done', 'ok'], paused_review: ['Stopped for review', 'bad'], cancelled: ['Cancelled', 'info'] };
 const st = { tab: 0 };
+// a brand has its own campaigns (WhatsApp and e-mail); the demo keeps the old broadcasts
+const TABS = ['Overview', 'Broadcasts', 'Messages', 'Products', 'Carts'], BRAND = [['Overview', 0], ['WhatsApp campaigns', 'wa'], ['E-mail campaigns', 'email'], ['Messages', 2], ['Products', 3], ['Carts', 4]];
 
 export default {
   async render(el, ctx) {
@@ -82,7 +86,7 @@ export default {
       <li>VIP offer: ${C.num(S.s12_vip_percent)}% off for the top ${C.num(S.s12_vip_top_pct)}% of VIPs by spend, once every ${C.num(S.s12_vip_every_days)} days. Settings → S12 → VIP offer.</li>
       <li>Code length: code valid days. Chat orders get the same code: «apply the code to chat orders too».</li>
       <li>Pause one flow: Settings → S12 → flows paused for review, e.g. {"winback": "paused"}. Everything off: retention messages on.</li>
-      <li>A one-time offer to a segment: the Broadcasts tab.</li></ul>`);
+      <li>A one-time offer to a group of customers: the campaigns above.</li></ul>`);
 
     const campaignForm = () => {
       if (!isAdmin) return C.panel('New broadcast', '<div class="empty">Only admins can send broadcasts.</div>');
@@ -194,23 +198,26 @@ export default {
     };
 
     const draw = () => {
-      el.innerHTML = head(
+      const tabs = ctx.isDemo ? TABS.map((t, i) => [t, i]) : BRAND; if (!tabs.some((t) => t[1] === st.tab)) st.tab = 0;
+      const own = st.tab === 'wa' || st.tab === 'email';
+      el.innerHTML = head((own ? '' : 
         C.kpis([
           { label: 'Spent this month', value: C.money(m.spent || 0), hero: true, note: `of ${C.money(m.budget || S.s12_monthly_budget)} budget (incl. VAT)` },
           { label: 'Messages this month', value: C.num(m.sent || 0), note: `${C.num(m.skipped || 0)} skipped` },
           { label: 'Said stop (all time)', value: C.num(m.opted_out_total || 0), tone: 'wait', note: `${C.num(m.opt_outs || 0)} this month` },
           { label: 'Mode', value: S.s12_test_only ? 'Test numbers only' : 'Live', tone: S.s12_test_only ? 'wait' : 'ok',
             note: paused.length ? 'Paused: ' + paused.map(([k]) => FLOW[k] || k).join(', ') : (S.s12_enabled ? 'All flows on' : 'Off') },
-        ])
-        + '<div style="margin:16px 0">' + C.seg(['Overview', 'Broadcasts', 'Messages', 'Products', 'Carts'], st.tab) + '</div>'
+        ]))
+        + '<div style="margin:16px 0">' + C.seg(tabs.map((t) => t[0]), tabs.findIndex((t) => t[1] === st.tab)) + '</div>'
         + (st.tab === 0 ? roiPanel() + offersPanel() : '')
         + (st.tab === 1 ? campaignForm() + campaignsPanel() : '')
         + (st.tab === 2 ? sendsPanel() : '')
         + (st.tab === 3 ? daysPanel() : '')
-        + (st.tab === 4 ? cartsPanel() : ''),
+        + (st.tab === 4 ? cartsPanel() : '') + (own ? '<div data-own></div>' : ''),
       );
       wire();
-      el.querySelectorAll('[data-seg]').forEach((b) => { b.onclick = () => { st.tab = Number(b.dataset.seg); draw(); }; });
+      el.querySelectorAll('[data-seg]').forEach((b) => { b.onclick = () => { st.tab = tabs[Number(b.dataset.seg)][1]; draw(); }; });
+      if (own) { const box = el.querySelector('[data-own]'); if (st.tab === 'wa') waCampaigns(box, ctx); else email.render(box, ctx); }
       const est = () => { const n = Number(el.querySelector('#bx')?.value || 0); const c = el.querySelector('#bc'); if (c) c.textContent = `At most ${n} messages ≈ ${C.money(n * cost)}`; };
       const bx = el.querySelector('#bx'); if (bx) { bx.oninput = est; est(); }
       const go = el.querySelector('#bgo');

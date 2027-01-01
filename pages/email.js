@@ -1,6 +1,7 @@
-// Page "email": marketing e-mails of one brand, sent free from the brand's own Gmail (function "mail-gmail") or from its own domain (function "mail", Amazon SES). Only people who agreed get them.
+// Retention > E-mail campaigns: marketing e-mails of one brand, sent free from the brand's own Gmail (function "mail-gmail") or from its own domain (function "mail", Amazon SES). Only people who agreed get them.
 import { mailHtml } from '../mail-html.js';
 import { isAr } from '../i18n.js';
+import { campaignDetails } from './campaign-people.js';
 const ST = { draft: ['Draft', 'info'], scheduled: ['Scheduled', 'wait'], sending: ['Sending', 'wait'], paused: ['Paused', 'wait'], done: ['Sent', 'ok'], stopped: ['Stopped', 'bad'] };
 const AUD = [['all', 'Everybody who agreed'], ['buyers', 'People who bought before'], ['no_orders', 'People who never bought'], ['vip', 'Best customers'], ['away', 'Bought before and stopped'], ['not_opened', 'Did not open the last campaign']];
 const EMPTY = { lang: 'ar', subject: '', preheader: '', heading: '', body: '', image: '', image_link: '', button: '', url: '' };
@@ -25,9 +26,8 @@ export function readCsv(text) {
 }
 
 export default {
-  async render(el, { sb, C, page, isAdmin, isDemo }) {
-    const head = (act = '') => C.pageHead(page.title, 'Offers and news by e-mail to the customers who agreed, from your own address.', act, page.group);
-    if (isDemo) { el.innerHTML = head() + C.panel('', '<p>The demo brand does not send marketing e-mails. Sign in with your own brand to use this page.</p>'); return; }
+  async render(el, { sb, C, isAdmin }) {
+    const head = (act = '') => (act ? `<div class="wa-act" style="margin:0 0 12px">${act}</div>` : '');
     let d, edit = null, dns = false, way = '', note = '', tone = 'ok', busy = false;
     const load = async () => { const r = await sb.rpc('email_page'); if (r.error) throw new Error(r.error.message); d = r.data; };
     const call = async (body) => { const r = await sb.functions.invoke(body.fn || (body.action === 'test' && d.domain?.via === 'gmail' ? 'mail-gmail' : 'mail'), { body }); if (!r.error) return r.data; const j = await r.error.context?.json?.().catch(() => null); return { error: j?.error || r.error.message }; };
@@ -80,7 +80,7 @@ export default {
     const camp = (c) => {
       const s = ST[c.status], b = (a, t) => `<button class="btn" data-act="${a}" data-id="${c.id}">${t}</button>`;
       return `<div class="wa-msg"><div class="wa-line"><div><div data-raw dir="auto">${C.esc(c.name)}</div><div class="sub">${AUD.find((a) => a[0] === c.audience)?.[1] || ''}</div></div><div>${C.status(s[0], s[1])}</div>
-        <div class="wa-act" style="margin:0">${isAdmin ? (['draft', 'scheduled'].includes(c.status) ? `<button class="btn" data-edit="${c.id}">Edit</button>` : '') + (c.status === 'scheduled' ? b('pause', 'Cancel sending') : c.status === 'sending' ? b('pause', 'Pause') : c.status === 'paused' ? b('resume', 'Continue') : '') + b('copy', 'Copy') : ''}</div></div>
+        <div class="wa-act" style="margin:0">${c.started_at ? `<button class="btn" data-open="${c.id}">Details</button>` : ''}${isAdmin ? (['draft', 'scheduled'].includes(c.status) ? `<button class="btn" data-edit="${c.id}">Edit</button>` : '') + (c.status === 'scheduled' ? b('pause', 'Cancel sending') : c.status === 'sending' ? b('pause', 'Pause') : c.status === 'paused' ? b('resume', 'Continue') : '') + b('copy', 'Copy') : ''}</div></div>
         ${c.stop_reason ? `<div class="tone-bad" style="font-size:13px">${C.esc(c.stop_reason)}</div>` : ''}
         ${c.status === 'scheduled' ? `<div class="sub">Sends at ${C.esc(C.date(c.scheduled_at))}</div>` : ''}
         ${c.status === 'sending' && d.today >= daily() ? '<div class="sub">Today\'s e-mails are finished. It continues by itself tomorrow.</div>' : ''}
@@ -115,9 +115,10 @@ export default {
         say(bad ? `Added ${C.num(n)}. Not correct or repeated: ${C.num(bad)}` : `Added ${C.num(n)}`);
       });
     };
-    el.onclick = async (e) => {
+    const clicks = async (e) => {
       const b = e.target.closest('button'); if (!b) return; const x = b.dataset, has = (k) => k in x;
       if (has('new')) { edit = { ...EMPTY, lang: isAr ? 'ar' : 'en', audience: 'all' }; note = ''; draw(); el.querySelector('[data-camp]').scrollIntoView({ block: 'start' }); return; }
+      if (has('open')) { await campaignDetails(el, { sb, C }, 'email', d.campaigns.find((y) => y.id === Number(x.open)), () => { el.onclick = clicks; draw(); }); return; }
       if (has('close')) { edit = null; note = ''; draw(); return; }
       if (has('edit')) { const c = d.campaigns.find((y) => y.id === Number(x.edit)); edit = { ...EMPTY, ...c.content, id: c.id, audience: c.audience }; note = ''; draw(); el.querySelector('[data-camp]').scrollIntoView({ block: 'start' }); return; }
       if (has('dns')) { dns = !dns; way = ''; draw(); return; }
@@ -139,6 +140,7 @@ export default {
       }
       if (has('act')) return run(b, async () => { must(await rpc('email_campaign_action', { p_id: Number(x.id), p_action: x.act, p_at: null })); });
     };
+    el.onclick = clicks;
     el.innerHTML = head() + C.loading();
     try { await load(); draw(); } catch (e) { el.innerHTML = head() + C.errorBox('Could not load this page', e.message); }
     const t = setInterval(async () => { if (!el.querySelector('[data-note]')) return clearInterval(t); if (edit || dns || busy || el.querySelector('.em-imp') || !(d.campaigns.some((c) => ['scheduled', 'sending'].includes(c.status)) || d.sync?.busy)) return; try { await load(); if (!edit && !dns && !busy && el.querySelector('[data-note]')) draw(); } catch { /* next time */ } }, 15000);

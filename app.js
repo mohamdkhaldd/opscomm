@@ -49,7 +49,6 @@ export const PAGES = [
   { slug: 'customers', title: 'Customers & segments', owners: ['S10'], group: 'Customers', icon: 'users' },
   { slug: 'reviews', title: 'Reviews', owners: ['S11'], group: 'Customers', icon: 'star' },
   { slug: 'retention', title: 'Retention & carts', owners: ['S12', 'S09'], group: 'Customers', icon: 'repeat' },
-  { slug: 'email', title: 'E-mail marketing', owners: ['PLATFORM'], always: true, group: 'Customers', icon: 'inbox' },
   { slug: 'report', title: 'Daily & weekly report', owners: ['S22'], group: 'Insights', icon: 'report' },
   { slug: 'claims', title: 'Stuck shipments & claims', owners: ['BOSTA'], group: 'Insights', icon: 'alert' },
   { slug: 'profit', title: 'Profit', owners: ['S19'], group: 'Insights', icon: 'profit' },
