@@ -147,7 +147,13 @@ export default {
         const { error } = await sb.rpc('brand_delete', { p_confirm: el.querySelector('#dn').value });
         if (error) await draw('Not deleted: ' + error.message, 'bad');
         else { history.replaceState(null, '', location.pathname); location.reload(); }
-      } else if (t.hasAttribute('data-off')) await call('brand_disconnect', { p_kind: t.dataset.off });
+      } else if (t.hasAttribute('data-off')) {
+        if (t.dataset.off !== 'shopify') await call('brand_disconnect', { p_kind: t.dataset.off });
+        else if (confirm('Disconnect Shopify? Your products are removed from here and the bot stops. They come back when you connect again.')) {
+          const { error } = await sb.rpc('brand_disconnect', { p_kind: 'shopify' });
+          await (error ? draw(error.message, 'bad') : draw('Shopify is disconnected. The products were removed and the bot is off.'));
+        }
+      }
       else if (t.hasAttribute('data-role')) await member(row.dataset.email, row.querySelector('select').value);
       else if (t.hasAttribute('data-remove') && confirm('Remove ' + row.dataset.email + '?')) await member(row.dataset.email, null);
       else if (t.hasAttribute('data-add')) await member(el.querySelector('#ne').value, el.querySelector('#nr').value);

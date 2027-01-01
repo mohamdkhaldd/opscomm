@@ -1962,4 +1962,6 @@ export default {
   "Write the name and the day it was sent": "اكتب الاسم ويوم الإرسال",
   "Connect Shopify again to allow reading the customers": "اربط شوبيفاي تاني عشان تسمح بقراءة العملاء",
   "This campaign is too big to read": "الحملة دي أكبر من إنها تتقرا",
+  "Disconnect Shopify? Your products are removed from here and the bot stops. They come back when you connect again.": "تفصل شوبيفاي؟ المنتجات هتتشال من هنا والبوت هيقف. هترجع لما تربط تاني.",
+  "Shopify is disconnected. The products were removed and the bot is off.": "شوبيفاي اتفصل. المنتجات اتشالت والبوت واقف.",
 };
