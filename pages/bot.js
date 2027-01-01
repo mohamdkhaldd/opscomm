@@ -222,12 +222,25 @@ async function tryBot(el, ctx) {
     <div id="turns" style="display:flex;flex-direction:column;gap:8px;margin:12px 0;height:52vh;min-height:260px;overflow-y:auto;border:1px solid rgba(128,128,128,.25);border-radius:12px;padding:12px"></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${QUICK.map((q) => `<button type="button" class="btn" dir="rtl" data-quick="${C.esc(q)}">${C.esc(q)}</button>`).join('')}</div>
     <form style="display:flex;gap:8px"><input class="input" name="text" dir="auto" maxlength="1000" autocomplete="off" placeholder="Customer message" style="flex:1">
-      <button class="btn primary">Send</button></form>`);
-  const form = el.querySelector('form'), input = form.elements.namedItem('text');
+      <label class="btn" title="Send a photo">Photo<input type="file" name="photo" accept="image/*" hidden></label>
+      <button class="btn primary">Send</button></form><div class="sub" id="ph" style="margin-top:6px"></div>`);
+  const form = el.querySelector('form'), input = form.elements.namedItem('text'), photo = form.elements.namedItem('photo');
+  photo.onchange = () => { el.querySelector('#ph').innerHTML = photo.files[0] ? `Photo ready: <span data-raw>${C.esc(photo.files[0].name)}</span>` : ''; };
+  // a phone photo is large: make it small, then keep it in the brand's private test folder
+  const upload = async (file) => {
+    const img = await createImageBitmap(file, { imageOrientation: 'from-image' }), k = Math.min(1, 1200 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+    cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k); const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height);
+    const blob = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.85)), me = await sb.from('brand_profile').select('brand_id').single();
+    if (me.error) throw new Error(me.error.message);
+    const path = `${me.data.brand_id}/test/${crypto.randomUUID()}.jpg`, up = await sb.storage.from('s04-media').upload(path, blob, { contentType: 'image/jpeg' });
+    if (up.error) throw new Error(up.error.message);
+    return { tag: `[image: s04-media/${path}]`, url: URL.createObjectURL(blob) };
+  };
   const draw = () => {
     const box = el.querySelector('#turns');
     box.innerHTML = chat.turns.map((t) => `<div style="align-self:${t.role === 'customer' ? 'flex-end' : 'flex-start'};max-width:85%;border-radius:14px;padding:8px 12px;background:rgba(128,128,128,${t.role === 'customer' ? '.28' : '.12'})">
       ${t.text ? `<div data-raw dir="auto" style="white-space:pre-wrap">${C.esc(t.text)}</div>` : ''}
+      ${t.shot ? `<img src="${t.shot}" alt="" style="max-width:200px;max-height:200px;border-radius:8px;display:block;margin-top:6px">` : ''}
       ${t.photos?.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${t.photos.map((p) => `<a href="${C.esc(p.image_url)}" target="_blank" rel="noopener"><img src="${C.esc(p.image_url)}" alt="${C.esc(p.title_ar || p.title || '')}" style="width:72px;height:72px;object-fit:cover;border-radius:8px"></a>`).join('')}</div>` : ''}
       ${t.note ? `<div class="sub">${C.esc(t.note)}</div>` : ''}</div>`).join('')
       + (chat.busy ? '<div class="sub">The bot is typing…</div>' : '');
@@ -236,7 +249,7 @@ async function tryBot(el, ctx) {
   };
   const answer = async (text) => {
     // only real bot replies go back as history
-    const history = chat.turns.filter((t) => t.text && !t.failed).slice(-12).map((t) => ({ role: t.role, text: t.text }));
+    const history = chat.turns.filter((t) => (t.text || t.shot) && !t.failed).slice(-12).map((t) => ({ role: t.role, text: [t.text, t.shot && '[صورة]'].filter(Boolean).join(' ') }));
     const ins = await sb.from('bot_tests').insert({ session_id: chat.id, message: text, history }).select('id').single();
     if (ins.error) return { text: 'Could not send: ' + ins.error.message, failed: true };
     for (let i = 0; i < 45; i++) {
@@ -255,11 +268,17 @@ async function tryBot(el, ctx) {
   };
   form.onsubmit = async (e) => {
     e.preventDefault();
-    const text = input.value.trim();
-    if (!text || chat.busy) return;
+    const text = input.value.trim(), file = photo.files[0];
+    if ((!text && !file) || chat.busy) return;
+    chat.busy = true; draw();
+    let shot = null;
+    if (file) {
+      try { shot = await upload(file); } catch (err) { chat.busy = false; draw(); el.querySelector('#ph').textContent = 'Could not send: ' + err.message; return; }
+      photo.value = ''; el.querySelector('#ph').textContent = '';
+    }
     input.value = '';
-    const p = answer(text);   // history is read before this message is added
-    chat.turns.push({ role: 'customer', text }); chat.busy = true; draw();
+    const p = answer([text, shot?.tag].filter(Boolean).join('\n'));   // history is read before this message is added
+    chat.turns.push({ role: 'customer', text, shot: shot?.url }); draw();
     const reply = await p.catch((err) => ({ text: 'Could not send: ' + err.message, failed: true }));
     chat.turns.push({ role: 'brand', ...reply }); chat.busy = false;
     if (ctx.state.botChat === chat && el.isConnected) { draw(); input.focus(); }

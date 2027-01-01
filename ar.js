@@ -1643,4 +1643,7 @@ export default {
   "No": "لأ",
   "Customer messages wait in the inbox until you turn it on.": "رسايل العملاء بتستنى في صندوق الرسائل لحد ما تشغله.",
   "What you sell": "بتبيع إيه",
+  "Photo": "صورة",
+  "Send a photo": "ابعت صورة",
+  "Photo ready:": "الصورة جاهزة:",
 };
