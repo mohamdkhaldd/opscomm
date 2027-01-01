@@ -38,7 +38,7 @@ export default {
     const domain = () => {
       const x = d.domain, form = !x || dns, v = x || {};
       if (!form) return C.panel('Sender', `<div class="wa-line"><div><div data-raw dir="ltr" style="text-align:start">${C.esc(x.from_name)} &lt;${C.esc(x.from_email)}&gt;</div></div><div>${C.status(...DOM[x.status])}</div>${isAdmin ? '<button class="btn" data-dns>Edit</button>' : '<span></span>'}</div>
-        ${x.status === 'ready' ? '' : `<p style="margin-top:12px">Add these records where you bought your domain, in the DNS page. They prove that the domain is yours, so your e-mails do not go to spam. We check by ourselves every 10 minutes.</p>
+        ${x.status === 'ready' ? '' : `<p style="margin-top:12px">Add these records where you bought your domain, in the DNS page. They prove that the domain is yours, so your e-mails do not go to spam. We check by ourselves every 10 minutes. If you already have a _dmarc record, keep it and skip the last one.</p>
         ${x.records.map((r, i) => `<div class="em-rec"><b data-raw>${C.esc(r.type)}</b><div>${['name', 'value'].map((k) => `<div class="sub">${k === 'name' ? 'Name' : 'Value'}</div><div class="em-copy"><code data-raw dir="ltr">${C.esc(r[k])}</code><button class="btn" data-copy="${i}:${k}">Copy</button></div>`).join('')}</div></div>`).join('')}
         <div class="wa-act">${isAdmin ? '<button class="btn primary" data-check>Check now</button>' : ''}</div>`}`);
       if (!isAdmin) return C.panel('Sender', '<p>The owner has to connect the domain first.</p>');

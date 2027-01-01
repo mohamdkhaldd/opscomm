@@ -1767,7 +1767,6 @@ export default {
   "Waiting for the DNS records": "مستنية سجلات الدومين",
   "The records were not found": "السجلات مش موجودة",
   "Sender": "المُرسل",
-  "Add these records where you bought your domain, in the DNS page. They prove that the domain is yours, so your e-mails do not go to spam. We check by ourselves every 10 minutes.": "ضيف السجلات دي في المكان اللي اشتريت منه الدومين، في صفحة الدي إن إس. دي بتثبت إن الدومين بتاعك عشان إيميلاتك ماتروحش السبام. إحنا بنراجع لوحدنا كل 10 دقايق.",
   "Copy": "نسخ",
   "Copied": "اتنسخ",
   "Check now": "راجع دلوقتي",
@@ -1786,7 +1785,7 @@ export default {
   "Not read from Shopify yet": "لسه ماتقراش من شوبيفاي",
   "Customers who did not agree: {}": "عملاء ماوافقوش: {}",
   "Update from Shopify now": "حدّث من شوبيفاي دلوقتي",
-  "Add a CSV file": "ضيف ملف CSV",
+  "Add a CSV file": "ضيف ملف إكسل (CSV)",
   "Edit campaign": "تعديل الحملة",
   "New campaign": "حملة جديدة",
   "Send to": "ابعت لـ",
@@ -1853,4 +1852,5 @@ export default {
   "Amazon refused this domain: {}": "أمازون رفضت الدومين ده: {}",
   "Amazon refused the e-mail: {}": "أمازون رفضت الإيميل: {}",
   "Amazon refused the setup: {}": "أمازون رفضت التجهيز: {}",
+  "Add these records where you bought your domain, in the DNS page. They prove that the domain is yours, so your e-mails do not go to spam. We check by ourselves every 10 minutes. If you already have a _dmarc record, keep it and skip the last one.": "ضيف السجلات دي في المكان اللي اشتريت منه الدومين، في صفحة الدي إن إس. دي بتثبت إن الدومين بتاعك عشان إيميلاتك ماتروحش السبام. إحنا بنراجع لوحدنا كل 10 دقايق. ولو عندك سجل _dmarc من قبل كده سيبه وماتضيفش الأخير.",
 };
