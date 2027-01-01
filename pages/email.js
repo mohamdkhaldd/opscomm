@@ -1,4 +1,4 @@
-// Page "email": marketing e-mails of one brand, sent by our system (function "mail", Amazon SES) from the brand's own domain. Only people who agreed get them.
+// Page "email": marketing e-mails of one brand, sent free from the brand's own Gmail (function "mail-gmail") or from its own domain (function "mail", Amazon SES). Only people who agreed get them.
 import { mailHtml } from '../mail-html.js';
 import { isAr } from '../i18n.js';
 const ST = { draft: ['Draft', 'info'], scheduled: ['Scheduled', 'wait'], sending: ['Sending', 'wait'], paused: ['Paused', 'wait'], done: ['Sent', 'ok'], stopped: ['Stopped', 'bad'] };
@@ -28,9 +28,9 @@ export default {
   async render(el, { sb, C, page, isAdmin, isDemo }) {
     const head = (act = '') => C.pageHead(page.title, 'Offers and news by e-mail to the customers who agreed, from your own address.', act, page.group);
     if (isDemo) { el.innerHTML = head() + C.panel('', '<p>The demo brand does not send marketing e-mails. Sign in with your own brand to use this page.</p>'); return; }
-    let d, edit = null, dns = false, note = '', tone = 'ok', busy = false;
+    let d, edit = null, dns = false, way = '', note = '', tone = 'ok', busy = false;
     const load = async () => { const r = await sb.rpc('email_page'); if (r.error) throw new Error(r.error.message); d = r.data; };
-    const call = async (body) => { const r = await sb.functions.invoke('mail', { body }); if (!r.error) return r.data; const j = await r.error.context?.json?.().catch(() => null); return { error: j?.error || r.error.message }; };
+    const call = async (body) => { const r = await sb.functions.invoke(body.fn || (body.action === 'test' && d.domain?.via === 'gmail' ? 'mail-gmail' : 'mail'), { body }); if (!r.error) return r.data; const j = await r.error.context?.json?.().catch(() => null); return { error: j?.error || r.error.message }; };
     const rpc = async (n, a) => { const r = await sb.rpc(n, a); return r.error ? { error: r.error.message } : r.data ?? {}; };
     const pct = (a, b) => (b ? Math.round((a / b) * 100) + '%' : '-');
     const daily = () => d.domain?.daily_limit || 2000;
@@ -38,14 +38,21 @@ export default {
     const ready = () => d.domain?.status === 'ready';
 
     const domain = () => {
-      const x = d.domain, form = !x || dns, v = x || {};
-      if (!form) return C.panel('Sender', `<div class="wa-line"><div><div data-raw dir="ltr" style="text-align:start">${C.esc(x.from_name)} &lt;${C.esc(x.from_email)}&gt;</div></div><div>${C.status(...DOM[x.status])}</div>${isAdmin ? '<button class="btn" data-dns>Edit</button>' : '<span></span>'}</div>
-        ${x.status === 'ready' ? '' : `<p style="margin-top:12px">Add these records where you bought your domain, in the DNS page. They prove that the domain is yours, so your e-mails do not go to spam. We check by ourselves every 10 minutes. If you already have a _dmarc record, keep it and skip the last one.</p>
+      const x = d.domain, form = !x || dns, w = way || x?.via || 'gmail', v = x && x.via === w ? x : {};
+      const bad = x?.via === 'gmail' && x.last_error && (x.status === 'failed' || new Date(x.paused_until) > new Date());
+      if (!form) return C.panel('Sender', `<div class="wa-line"><div><div data-raw dir="ltr" style="text-align:start">${C.esc(x.from_name)} &lt;${C.esc(x.from_email)}&gt;</div></div><div>${bad ? C.status(x.last_error, x.status === 'failed' ? 'bad' : 'wait') : C.status(...DOM[x.status])}</div>${isAdmin ? '<button class="btn" data-dns>Edit</button>' : '<span></span>'}</div>
+        ${bad ? `<p class="sub">${x.status === 'failed' ? 'Press Edit and write a new app password. The campaign continues after that.' : 'It continues by itself. Nothing is lost.'}</p>` : ''}${x.status === 'ready' || x.via === 'gmail' ? '' : `<p style="margin-top:12px">Add these records where you bought your domain, in the DNS page. They prove that the domain is yours, so your e-mails do not go to spam. We check by ourselves every 10 minutes. If you already have a _dmarc record, keep it and skip the last one.</p>
         ${x.records.map((r, i) => `<div class="em-rec"><b data-raw>${C.esc(r.type)}</b><div>${['name', 'value'].map((k) => `<div class="sub">${k === 'name' ? 'Name' : 'Value'}</div><div class="em-copy"><code data-raw dir="ltr">${C.esc(r[k])}</code><button class="btn" data-copy="${i}:${k}">Copy</button></div>`).join('')}</div></div>`).join('')}
         <div class="wa-act">${isAdmin ? '<button class="btn primary" data-check>Check now</button>' : ''}</div>`}`);
-      if (!isAdmin) return C.panel('Sender', '<p>The owner has to connect the domain first.</p>');
-      const f = (k, label, val, ph, dir = 'auto') => `<label>${label}<input class="input" data-d="${k}" dir="${dir}" maxlength="120" value="${C.esc(val || '')}" placeholder="${ph}"></label>`;
-      return C.panel('Sender', `<p class="sub">Your e-mails are sent by our system from an address on your own domain. You need a domain, like mybrand.com.</p>
+      if (!isAdmin) return C.panel('Sender', '<p>The owner has to connect the sender first.</p>');
+      const f = (k, label, val, ph, dir = 'auto', type = 'text') => `<label>${label}<input class="input" type="${type}" autocomplete="${type === 'password' ? 'new-password' : 'off'}" data-d="${k}" dir="${dir}" maxlength="120" value="${C.esc(val || '')}" placeholder="${ph}"></label>`;
+      const pick = `<div class="wa-chips" style="margin-bottom:12px"><button class="btn ${w === 'gmail' ? 'primary' : ''}" data-way="gmail" aria-pressed="${w === 'gmail'}">From my Gmail (free)</button><button class="btn ${w === 'ses' ? 'primary' : ''}" data-way="ses" aria-pressed="${w === 'ses'}">From my domain (bigger numbers)</button></div>`;
+      if (w === 'gmail') return C.panel('Sender', `${pick}<p>The e-mails go out from your own Gmail, free. A normal Gmail sends 100 to 500 a day, and a paid Google Workspace account up to 2,000. When Google's daily limit is finished, the campaign continues by itself the next day.</p>
+        <p class="tone-wait">Use a Gmail made for the brand, not your personal one. Google can stop an account if many people mark its e-mails as spam.</p>
+        <ol class="em-steps"><li>Turn on 2-Step Verification in <a href="https://myaccount.google.com/security" target="_blank" rel="noopener">your Google account</a>.</li><li>Open <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">App passwords</a>, write OpsComm as the name, and press Create.</li><li>Copy the 16 letters here.</li></ol>
+        <form class="em-form" data-domain>${f('name', 'Sender name', v.from_name || d.brand, '')}${f('email', 'Gmail address', v.from_email, 'mybrand@gmail.com', 'ltr', 'email')}${f('password', v.from_email ? 'App password (empty = keep the saved one)' : 'App password', '', '', 'ltr', 'password')}${f('address', 'Your business address (shown at the end of the e-mail)', v.address, '')}</form>
+        <div class="wa-act"><button class="btn primary" data-dsave="gmail">Connect</button>${x ? '<button class="btn" data-dns>Cancel</button>' : ''}</div>`);
+      return C.panel('Sender', `${pick}<p class="sub">Your e-mails are sent by our system from an address on your own domain. You need a domain, like mybrand.com.</p>
         <form class="em-form" data-domain>${f('name', 'Sender name', v.from_name || d.brand, '')}${f('domain', 'Your domain', v.domain, 'mybrand.com', 'ltr')}${f('user', 'The name before the @', v.from_email?.split('@')[0] || 'hello', 'hello', 'ltr')}
         ${f('reply', 'Replies go to', v.reply_to, 'you@gmail.com', 'ltr')}${f('address', 'Your business address (shown at the end of the e-mail)', v.address, '')}</form>
         <div class="wa-act"><button class="btn primary" data-dsave>Save and get the records</button>${x ? '<button class="btn" data-dns>Cancel</button>' : ''}</div>`);
@@ -77,7 +84,7 @@ export default {
         ${c.stop_reason ? `<div class="tone-bad" style="font-size:13px">${C.esc(c.stop_reason)}</div>` : ''}
         ${c.status === 'scheduled' ? `<div class="sub">Sends at ${C.esc(C.date(c.scheduled_at))}</div>` : ''}
         ${c.status === 'sending' && d.today >= daily() ? '<div class="sub">Today\'s e-mails are finished. It continues by itself tomorrow.</div>' : ''}
-        ${c.started_at ? `<div class="em-num">${[['Sent', C.num(c.sent) + (c.status === 'sending' ? ' / ' + C.num(c.total) : '')], ['Delivered', pct(c.delivered, c.sent)], ['Opened', pct(c.opened, c.delivered)], ['Clicked', pct(c.clicked, c.delivered)], ['Orders', C.num(c.orders)], ['Sales', C.money(c.sales)]].map(([k, v]) => `<div><div class="sub">${k}</div><b data-raw>${v}</b></div>`).join('')}</div>` : ''}</div>`;
+        ${c.started_at ? `<div class="em-num">${[['Sent', C.num(c.sent) + (c.status === 'sending' ? ' / ' + C.num(c.total) : '')], ['Delivered', c.delivered ? pct(c.delivered, c.sent) : '-'], ['Opened', pct(c.opened, c.delivered || c.sent)], ['Clicked', pct(c.clicked, c.delivered || c.sent)], ['Orders', C.num(c.orders)], ['Sales', C.money(c.sales)]].map(([k, v]) => `<div><div class="sub">${k}</div><b data-raw>${v}</b></div>`).join('')}</div>` : ''}</div>`;
     };
     const draw = () => {
       el.innerHTML = head(isAdmin && !edit ? '<button class="btn primary" data-new>New campaign</button>' : '') + `<div class="msg tone-${tone}" data-note role="status" style="margin-bottom:8px">${C.esc(note)}</div>`
@@ -113,12 +120,13 @@ export default {
       if (has('new')) { edit = { ...EMPTY, lang: isAr ? 'ar' : 'en', audience: 'all' }; note = ''; draw(); el.querySelector('[data-camp]').scrollIntoView({ block: 'start' }); return; }
       if (has('close')) { edit = null; note = ''; draw(); return; }
       if (has('edit')) { const c = d.campaigns.find((y) => y.id === Number(x.edit)); edit = { ...EMPTY, ...c.content, id: c.id, audience: c.audience }; note = ''; draw(); el.querySelector('[data-camp]').scrollIntoView({ block: 'start' }); return; }
-      if (has('dns')) { dns = !dns; draw(); return; }
+      if (has('dns')) { dns = !dns; way = ''; draw(); return; }
+      if (has('way')) { way = x.way; draw(); return; }
       if (has('pick')) { el.querySelector('[data-file]').click(); return; }
       if (has('copy')) { const [i, k] = x.copy.split(':'); await navigator.clipboard.writeText(d.domain.records[i][k]).then(() => { b.textContent = 'Copied'; }, () => {}); return; }
       if (has('name')) { const t = el.querySelector('[data-f=body]'); t.setRangeText(read().lang === 'en' ? '{name}' : '{الاسم}', t.selectionStart, t.selectionEnd, 'end'); t.focus(); edit = { ...edit, ...read() }; view(); return; }
-      if (has('dsave')) { const v = Object.fromEntries([...el.querySelectorAll('[data-d]')].map((i) => [i.dataset.d, i.value])); const r = busy ? null : (b.disabled = true, await call({ action: 'domain', ...v })); b.disabled = false; if (!r) return;
-        if (r.error) { const m = el.querySelector('[data-note]'); m.className = 'msg tone-bad'; m.textContent = r.error; m.scrollIntoView({ block: 'center' }); return; } return run(b, async () => { dns = false; say('Saved'); }); }
+      if (has('dsave')) { const v = Object.fromEntries([...el.querySelectorAll('[data-d]')].map((i) => [i.dataset.d, i.value])); const r = busy ? null : (b.disabled = true, await call(x.dsave === 'gmail' ? { fn: 'mail-gmail', action: 'connect', ...v } : { action: 'domain', ...v })); b.disabled = false; if (!r) return;
+        if (r.error) { const m = el.querySelector('[data-note]'); m.className = 'msg tone-bad'; m.textContent = r.error; m.scrollIntoView({ block: 'center' }); return; } return run(b, async () => { dns = false; way = ''; say(x.dsave === 'gmail' ? 'Your Gmail is connected' : 'Saved'); }); }
       if (has('check')) return run(b, async () => { const r = must(await call({ action: 'check' })); say(r.ready ? 'Your domain is ready' : 'The records are not visible yet. DNS can take from minutes to a day.', !r.ready); });
       if (has('sync')) return run(b, async () => { const r = must(await call({ action: 'sync' })); say(r.done ? `Updated from Shopify: ${C.num(r.n)}` : 'Your list is big: the rest is being read now by itself'); });
       if (has('save')) return run(b, async () => { await save(); edit = null; say('Saved'); });
