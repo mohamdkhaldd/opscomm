@@ -1,21 +1,24 @@
-// Settings: two tabs. "Costs & prices" (S19, costs.js) and "System": rows in platform_settings, each system adds its own (with label_en); editing is admin-only (RLS).
+// Settings: three tabs. "Costs & prices" (S19, costs.js), "WhatsApp messages" (wa-messages.js) and "System": rows in platform_settings, each system adds its own (with label_en); editing is admin-only (RLS).
 import { costsTab } from './costs.js';
+import { waMessages } from './wa-messages.js';
 import { isAr } from '../i18n.js';
+// a brand turns these on from its own pages (WhatsApp messages, Comments), not as raw switches
+const HIDE = /^s(05|06|07|09|11|12)_(\w+_)?(enabled|test_only)$/, KEEP = ['s07_stuck_enabled', 's09_ab_enabled'];
 export default {
   async render(root, ctx) {
     const { C, isAdmin, page } = ctx, tab = ctx.state.settingsTab || 0;
     root.innerHTML = C.pageHead('Settings', isAdmin ? 'You are an admin: you can edit.' : 'Read only: editing is for admins.', '', page.group)
-      + `<div id="st-tabs" style="margin-bottom:12px">${C.seg(['Costs & prices', 'System'], tab)}</div><div id="st-body"></div>`;
+      + `<div id="st-tabs" style="margin-bottom:12px">${C.seg(['Costs & prices', 'WhatsApp messages', 'System'], tab)}</div><div id="st-body"></div>`;
     root.querySelectorAll('#st-tabs [data-seg]').forEach((b) => { b.onclick = () => { ctx.state.settingsTab = Number(b.dataset.seg); this.render(root, ctx); }; });
     const body = root.querySelector('#st-body');
-    return tab === 0 ? costsTab(body, ctx) : this.system(body, ctx);
+    return tab === 0 ? costsTab(body, ctx) : tab === 1 ? waMessages(body, ctx) : this.system(body, ctx);
   },
   async system(el, { sb, C, isAdmin, modules, isDemo }) {
     const { data, error } = await sb.from('platform_settings').select('*').order('owner_system').order('key');
     if (error) { el.innerHTML = C.errorBox('Cannot read settings', error.message); return; }
     const groups = {};
     // other brands see only what they can change
-    for (const s of data) if (isDemo || s.editable) (groups[s.owner_system] ||= []).push(s);
+    for (const s of data) if (isDemo || (s.editable && (!HIDE.test(s.key) || KEEP.includes(s.key)))) (groups[s.owner_system] ||= []).push(s);
     const name = (m) => (isAr ? m?.name_ar || m?.name_en : m?.name_en || m?.name_ar);
     const show = (v) => (typeof v === 'string' ? v : JSON.stringify(v));
     const row = (s) => `<div class="set-row" data-key="${C.esc(s.key)}">

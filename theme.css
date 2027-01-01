@@ -204,3 +204,11 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 
 /* connect help */
 .how{margin-top:8px;font-size:13px;color:var(--muted)}.how summary{cursor:pointer;color:var(--accent-text)}.how ol{margin:8px 0 0;padding-inline-start:20px;display:grid;gap:6px}.how code{direction:ltr;unicode-bidi:isolate;word-break:break-word;font-size:12px}.how .own{margin-top:8px}
+
+/* Settings > WhatsApp messages */
+.wa-line{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center}.wa-msg{border-top:1px solid var(--line-2);padding:12px 0 0;margin-top:12px;display:grid;gap:8px}
+.wa-act{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}.wa-chips{display:flex;gap:6px;flex-wrap:wrap}.wa-chips .input{width:auto;flex:1 1 130px;min-width:0}.wa-chips .btn{padding:4px 10px;font-size:12.5px}
+.wa-ed{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px;padding:8px 0 4px}.wa-ed>div{display:grid;gap:10px;align-content:start}.wa-ed label{display:grid;gap:5px;font-size:13px;color:var(--muted)}.wa-ed textarea{width:100%;resize:vertical;line-height:1.7}
+.wa-phone{background:var(--soft);border-radius:var(--r);padding:14px;display:grid;gap:4px}.wa-b{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;white-space:pre-line;overflow-wrap:anywhere;font-size:14px;line-height:1.7}.wa-b small{display:block;color:var(--muted);margin-top:6px}
+.wa-btn{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center;color:var(--accent-text);font-size:13.5px}
+@media(max-width:760px){.wa-ed{grid-template-columns:minmax(0,1fr)}.wa-line{grid-template-columns:1fr auto}.wa-line>:first-child{grid-column:1/-1}}
