@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>إلغاء الاشتراك · Unsubscribe</title>
+<link rel="icon" href="data:,">
+<style>
+body{margin:0;background:#F3F5FA;color:#0A1020;font:17px/1.7 system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif}
+main{max-width:460px;margin:12vh auto;padding:28px 24px;background:#fff;border:1px solid #D9DFEB;border-radius:14px;text-align:center}
+h1{font-size:22px;line-height:1.4;margin:0 0 8px}p{margin:0 0 16px;color:#556079}
+button{font:inherit;font-weight:700;min-height:50px;padding:0 24px;border:0;border-radius:10px;background:#2457D6;color:#fff;cursor:pointer}button:disabled{background:#B9C2D4}
+button:focus-visible{outline:3px solid #0A1020;outline-offset:2px}[hidden]{display:none}
+</style>
+</head>
+<body><main aria-live="polite">
+<h1 id="h">إلغاء الاشتراك في الإيميلات؟</h1>
+<p id="p">مش هيوصلك عروض بالإيميل من البراند ده تاني.<br><span lang="en" dir="ltr">You will not get offers by e-mail from this brand again.</span></p>
+<button id="b" type="button">إلغاء الاشتراك · Unsubscribe</button>
+</main>
+<script type="module">
+import { SUPABASE_URL } from './config.js';
+const $ = (i) => document.getElementById(i), u = new URLSearchParams(location.search).get('u') || '';
+const say = (h, p, hide = true) => { $('h').textContent = h; $('p').textContent = p; $('b').hidden = hide; };
+if (!/^[0-9a-f-]{36}$/.test(u)) say('اللينك ده مش كامل', 'افتح لينك إلغاء الاشتراك من الإيميل نفسه. Open the link from the e-mail itself.');
+$('b').onclick = async () => {
+  $('b').disabled = true;
+  try {
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/mail?u=${u}`, { method: 'POST' }), j = await r.json();
+    if (r.ok) say('اتلغى الاشتراك', `مش هيوصلك إيميلات عروض من ${j.brand} تاني. You are unsubscribed.`);
+    else say('اللينك ده مش شغال', 'افتح لينك إلغاء الاشتراك من الإيميل نفسه. This link does not work.');
+  } catch { say('ماتلغاش', 'اتأكد من النت وجرّب تاني. Check your connection and try again.', false); $('b').disabled = false; }
+};
+</script>
+</body>
+</html>
